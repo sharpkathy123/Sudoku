@@ -96,7 +96,7 @@ Serve the folder with any static file server (for example `python3 -m http.serve
 
 ## 📋 Requirements
 
-[`REQUIREMENTS.md`](REQUIREMENTS.md) is the source of truth for what the game must do. Part 1 states each requirement as a principle (for example, "every hint can be followed from the board the player sees"), with the tests that check it and whether it's met today. Part 2 keeps the history of how each problem was found and fixed.
+[`REQUIREMENTS.md`](REQUIREMENTS.md) is the source of truth for what the game must do. Part 1 states nine requirements, each a broad principle (for example, "every hint is true, and true on the board the player sees"), with the tests that check it and whether it's met today. Part 2 keeps the history of how each problem was found and fixed.
 
 ---
 

@@ -1,4 +1,4 @@
-"""Requirement R5 (REQUIREMENTS.md): pencil marks change only in ways the
+"""Requirement R2 (REQUIREMENTS.md): pencil marks change only in ways the
 player can predict.
 
 After Auto-Pencil, placing a correct digit must clear that cell's own

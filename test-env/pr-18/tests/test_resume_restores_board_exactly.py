@@ -1,4 +1,4 @@
-"""Requirement R6 (REQUIREMENTS.md): leaving and coming back restores the
+"""Requirement R3 (REQUIREMENTS.md): leaving and coming back restores the
 game exactly as it was.
 
 Places a correct digit, adds a pencil mark, turns Guard Pencil off, then
