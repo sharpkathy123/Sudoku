@@ -142,16 +142,22 @@ def main():
 
                         showHint();
                         const first = { r: hintTraceTarget.r, c: hintTraceTarget.c };
+                        const firstKey = currentHintState;
                         showHint();
                         showHint(); // tier 3 -- fold-in happens here
 
                         showHint(); // should move on now
                         const afterTarget = { r: hintTraceTarget.r, c: hintTraceTarget.c };
+                        const afterKey = currentHintState;
 
+                        // Compare the hints themselves, not just the cell they
+                        // point at: a different technique can be anchored on
+                        // the same cell (a Claiming Pair after a Pointing Pair,
+                        // say), and that is moving on, not repeating.
                         return {
                             firstMethod: firstHint.method,
-                            first, after: afterTarget,
-                            moved: afterTarget.r !== first.r || afterTarget.c !== first.c,
+                            first, after: afterTarget, firstKey, afterKey,
+                            moved: afterKey !== firstKey,
                         };
                     }
                 }
@@ -163,7 +169,7 @@ def main():
             failures.append(result["error"])
         elif not result["moved"]:
             failures.append(
-                f"Hint kept repeating the same {result['firstMethod']} hint at {result['first']} "
+                f"Hint kept repeating the same {result['firstMethod']} hint ({result['firstKey']}) at {result['first']} "
                 f"even though a different technique should have been unlocked by its elimination"
             )
 
