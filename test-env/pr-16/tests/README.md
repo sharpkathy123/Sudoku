@@ -40,6 +40,13 @@ python3 tests/test_deselect_on_outside_tap.py
 Each prints `PASS: ...` and exits 0 on success, or prints `FAIL: ...`
 with specifics and exits 1 on failure.
 
+## On GitHub
+
+`.github/workflows/browser-tests.yml` runs every `tests/test_*.py` script
+on each pull request (to any branch) and on each push to `main`. The run's
+summary page lists each test as pass or fail, and the check fails if any
+test fails.
+
 ## What's covered
 
 - **`test_app_icon.py`** — the generated app icon (a `<canvas>` drawing
