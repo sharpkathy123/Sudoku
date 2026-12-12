@@ -1310,7 +1310,9 @@ Pointing Pair (Row 5) and this Naked Triple before reaching the first new
 step, an XY-Wing that removes 2 from Row 5, Column 4.
 
 **Fix:**
-1. **Skip steps the pencil marks already show.** `showHint()` now checks
+1. **Skip steps the pencil marks already show.** (Superseded by item 15,
+   which reasons from the marks directly, so a step already made in them
+   can't fire at all.) `showHint()` now checked
    each elimination hint against the player's marks
    (`eliminationAlreadyMarked()`, `playerPencilMarksAt()`). When every cell
    it would clear has marks and none of the digits it would remove, the
@@ -1333,3 +1335,54 @@ their own: before the fix, 160 of 292 elimination hints repeated a step
 already in the marks (60 puzzles); after it, 0 of 197, with no wrong
 placement, no elimination of a true answer, and no cell ever losing its
 answer from the engine's grid.
+
+## 15. Hints must be explained by the board the player sees — ✅ Fixed
+
+**Reported live:** "Is this hint correct?" A Hidden Single said 1 "cannot go
+anywhere else in Box 8 based on candidate eliminations" and to place it in
+Row 8, Column 5. The digit was right, but the player's pencil marks still
+allowed 1 in Row 7, Column 5 as well. The engine had already crossed 1 off
+there (an XY-Wing step) in its own grid, which the player never saw applied.
+
+**Cause:** hints reasoned from the engine's own candidate grid, which can
+hold eliminations the player hasn't made (shown earlier but not applied, or
+carried over), so a hint could rest on a step that isn't on the board.
+
+**Fix:**
+1. **Reason from the player's pencil marks.** `buildHintCandidates()` gives
+   the hint engine the player's marks in every cell that has some (minus
+   digits already placed in that cell's row, column or box), and the
+   engine's grid only in cells without marks (placed-digit candidates,
+   narrowed just by eliminations Hint has shown in full). On the reported
+   board the first hint is now the XY-Wing that removes 1 from Row 7,
+   Column 5; once the player crosses it off, the Box 8 single follows.
+   A step the player has already made can't fire again, and one they
+   haven't made keeps coming back until they make it.
+2. **Point out a mark that lost its answer.** This stays sound only while
+   every cell's set still holds its real answer (a deduction from true
+   premises can't rule out the true answer). If a marked cell has lost its
+   answer (item 10's original bug), that cell falls back to the engine's
+   grid and a new "Pencil Mark Check" hint comes first: tier 1 says a mark
+   is missing, tier 2 names the cell, tier 3 names the digit to add back.
+3. **Wording.** Hidden Single and Naked Single now say the candidates were
+   "crossed off" rather than citing "earlier hints"; Unique Rectangle no
+   longer claims the leftover candidate is the answer when two or more are
+   left; Direct Reveal no longer blames incomplete pencil marks (they're
+   now caught by the Pencil Mark Check).
+
+**Audit:** every technique was checked against a sound but otherwise
+arbitrary candidate grid (which is what pencil marks are): Full House,
+Hidden Single/Cross-Hatching, Naked Single, Naked Pair/Triple,
+Pointing/Claiming, X-Wing/Swordfish, XY-Wing, XYZ-Wing and Unique Rectangle
+(Type 1, rectangle across exactly two boxes) all stay valid. The cascade
+order (singles, then medium, then hard techniques) is unchanged.
+
+**Verification:** in-page suite 17/17, including
+`testHintsFollowThePlayersPencilMarks` (the Box 8 board) and
+`testMissingPencilMarkIsPointedOut`. Headless play-throughs of 48 puzzles
+per player style (marks kept up to date; no marks at all; marks that
+sometimes lose an answer; eliminations applied only half the time), about
+2,600 hints each: no wrong placement, no elimination of a true answer, no
+elimination already made, every Hidden/Naked Single true in the marks the
+player sees, every Pencil Mark Check pointing at a real missing answer, and
+every puzzle finished (Direct Reveal only on Expert, as designed).
