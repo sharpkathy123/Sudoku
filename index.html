@@ -200,8 +200,9 @@ window.addEventListener('DOMContentLoaded', () => {
     --pencil-highlight: #b45309;
     --highlight-fullest-bg: #ccfbf1;
     --highlight-fullest-outline: #0d9488;
-    --hint-trace-bg: #ede9fe;
+    --hint-trace-bg: #ddd6fe;
     --hint-trace-outline: #7c3aed;
+    --hint-unit-bg: #ede9fe;
     --wrong-bg: #fee2e2;
 
     /* Sized to fill nearly all of the available viewport width (not a
@@ -535,6 +536,17 @@ h1 {
     border-bottom: 2px solid var(--border-strong);
 }
 
+/* The row, column or box a placement hint is reasoning about (see
+   hintUnitCells): a lighter tint of the hint-trace violet, declared before
+   the same-number and hint-trace rules so both still win over it. It used
+   to be #f5f3ff, which on a phone or tablet was too close to white (and to
+   the given cells' own tint) to see, so the shaded row read as unshaded;
+   the hint's own cell is a step darker (#ddd6fe) plus its outline, so the
+   two still read as different. */
+.cell.hint-unit {
+    background: var(--hint-unit-bg) !important;
+}
+
 .cell.highlight-number {
     background: var(--highlight-cell) !important;
 }
@@ -757,6 +769,19 @@ let statusTimeoutId = null;
 // puzzle) — never by anything that leaves placed digits untouched.
 let seenHintKeys = new Set();
 
+// Key under which a hint goes into seenHintKeys. Placements are keyed by
+// cell alone (the same digit in the same cell is the same move whichever
+// unit or technique explains it — Full House and Hidden Single often both
+// fire on one cell), eliminations by technique and focal cell. Keeping the
+// two apart matters: a placement on a cell that merely happened to be the
+// focal cell of an earlier, already-shown elimination is a different,
+// genuinely new move and must not be skipped as "already seen".
+function placementHintKey(r, c) { return `place|${r}_${c}`; }
+function hintSeenKey(hint) {
+    if (hint.markCheck) return `mark|${hint.r}_${hint.c}`;
+    return hint.eliminate ? `elim|${hint.method}|${hint.r}_${hint.c}` : placementHintKey(hint.r, hint.c);
+}
+
 // The hint engine's own working candidate grid — separate from
 // seenHintKeys above, which only tracks "don't show this exact hint
 // again," and from getCandidatesGridPure(), which always recomputes pure,
@@ -777,11 +802,214 @@ let seenHintKeys = new Set();
 // changes (a real placement, or a new puzzle).
 let confirmedCandGrid = null;
 
+// The eliminations behind confirmedCandGrid, one entry per elimination hint
+// shown in full: { method, eliminate }. A player who doesn't use pencil
+// marks can't see any of them on the board, so a hint that only works
+// because of one must say which earlier step it builds on (see
+// citeEarlierSteps() and REQUIREMENTS.md item 16). Cleared with
+// confirmedCandGrid on a new game, and trimmed to still-empty cells on each
+// correct placement.
+let shownEliminations = [];
+
+// Keeps every elimination the engine has already proven when a correct digit
+// is placed, instead of starting over from placed-digit-only candidates.
+// Safe because a correct placement only ever removes candidates: anything
+// that was impossible before it is still impossible after it. Without this,
+// each correct placement made the engine forget every elimination it had
+// shown, so Hint walked the player back through steps they had already
+// taken (see REQUIREMENTS.md item 14).
+function carryEliminationsForward(prevCandGrid, grid) {
+    const fresh = getCandidatesGridPure(grid);
+    if (!prevCandGrid) return fresh;
+    return fresh.map((row, r) => row.map((cands, c) => {
+        const prev = prevCandGrid[r][c];
+        return prev.length ? cands.filter(x => prev.includes(x)) : cands;
+    }));
+}
+
+// The candidates Hint reasons from: what the player can actually see
+// (REQUIREMENTS.md item 15). A cell with pencil marks uses those marks
+// (minus any digit already placed in its row, column or box); a cell
+// without marks uses engineCandGrid, which is the placed-digit candidates
+// narrowed only by eliminations Hint has already shown in full. So every
+// hint is explained by the board as the player sees it, and never leans
+// on an elimination the player hasn't been told about.
+//
+// This stays logically sound as long as every cell's set still holds that
+// cell's real answer: a deduction from true premises can never rule out
+// the real answer. Item 10's bug was marks that had *lost* the answer. So
+// a marked cell whose marks leave out its answer falls back to
+// engineCandGrid, and is reported as missingMark so Hint can point it out
+// first (see pencilMarkCheckHint()).
+//
+// visibleGrid is the same, except that a cell without marks shows the
+// plain candidates (what Auto-Pencil would fill in) instead of the
+// engine's: exactly what the player can check on the board. Hint looks
+// for a step there first, and leans on candGrid's hidden eliminations only
+// when nothing new is left to find, saying which earlier step it builds on
+// (REQUIREMENTS.md item 16).
+function buildHintCandidates(grid, engineCandGrid, marksAt, solutionGrid) {
+    const pure = getCandidatesGridPure(grid);
+    let missingMark = null;
+    const candGrid = pure.map(row => row.map(() => []));
+    const visibleGrid = pure.map(row => row.map(() => []));
+    pure.forEach((row, r) => row.forEach((cands, c) => {
+        if (grid[r][c] !== 0) return;
+        const marks = marksAt(r, c);
+        const fromEngine = engineCandGrid ? engineCandGrid[r][c] : cands;
+        const visible = cands.filter(x => marks.includes(x));
+        if (!marks.length || !visible.includes(solutionGrid[r][c])) {
+            if (marks.length && !missingMark) missingMark = { r, c, digit: solutionGrid[r][c] };
+            candGrid[r][c] = fromEngine.slice();
+            visibleGrid[r][c] = cands.slice();
+            return;
+        }
+        candGrid[r][c] = visible;
+        visibleGrid[r][c] = visible.slice();
+    }));
+    return { candGrid, visibleGrid, missingMark };
+}
+
+// Drops the parts of shown eliminations whose cells are now filled.
+function trimShownEliminations(list, grid) {
+    return list
+        .map(({ method, eliminate }) => ({ method, eliminate: eliminate.filter(({ r, c }) => grid[r][c] === 0) }))
+        .filter(({ eliminate }) => eliminate.length);
+}
+
+// The parts of earlier shown eliminations the player can't see on the
+// board: cells with no pencil marks where the digit is still a plain
+// candidate.
+function hiddenShownEliminations(shownElims, visibleGrid, candGrid) {
+    return shownElims
+        .map(({ method, eliminate }) => ({
+            method,
+            eliminate: eliminate
+                .map(({ r, c, digits }) => ({ r, c, digits: digits.filter(d => visibleGrid[r][c].includes(d) && !candGrid[r][c].includes(d)) }))
+                .filter(({ digits }) => digits.length)
+        }))
+        .filter(({ eliminate }) => eliminate.length);
+}
+
+function applyEliminations(candGrid, elims) {
+    const out = candGrid.map(row => row.map(cands => cands.slice()));
+    elims.forEach(({ eliminate }) => eliminate.forEach(({ r, c, digits }) => {
+        out[r][c] = out[r][c].filter(x => !digits.includes(x));
+    }));
+    return out;
+}
+
+// A hint found on candGrid that doesn't hold on visibleGrid leans on
+// eliminations from earlier hints that the player can't see. Works out
+// which ones (dropping each in turn and checking whether the same hint is
+// still found without it) and adds them to the hint's text, so every step
+// can be checked from the board plus what Hint has already said. Better to
+// name one earlier step too many than to leave out one the hint needs.
+function citeEarlierSteps(hint, fn, grid, visibleGrid, solutionGrid, seen, hidden) {
+    // Same move *and* same reasoning: a single can be found through another
+    // row, column or box once an elimination is dropped, but then its text
+    // would no longer match the board.
+    const signature = h => `${hintSeenKey(h)}|${h.method}|${h.tier3}`;
+    const key = signature(hint);
+    const foundWith = elims => {
+        const h = fn(grid, applyEliminations(visibleGrid, elims), solutionGrid, seen);
+        return h && signature(h) === key;
+    };
+    if (!hidden.length || foundWith([])) return hint;
+    let needed = hidden.slice();
+    for (const e of hidden) {
+        const without = needed.filter(x => x !== e);
+        if (foundWith(without)) needed = without;
+    }
+    const cellName = ({ r, c }) => `Row ${r + 1}, Column ${c + 1}`;
+    const parts = needed.map(({ method, eliminate }) => {
+        const removals = eliminate.map(({ r, c, digits }) => `${digits.join(" and ")} in ${cellName({ r, c })}`);
+        return `the ${method} that ruled out ${removals.join(", ")}`;
+    });
+    const list = parts.length > 1 ? `${parts.slice(0, -1).join("; ")}; and ${parts[parts.length - 1]}` : parts[0];
+    const lead = `This builds on ${parts.length > 1 ? "earlier hints" : "an earlier hint"}: ${list}.`;
+    return {
+        ...hint,
+        citedEliminations: needed,
+        tier1: `This builds on ${parts.length > 1 ? "earlier hints" : "an earlier hint"}. ${hint.tier1}`,
+        tier2: `${lead} ${hint.tier2}`,
+        tier3: `${lead} ${hint.tier3}`
+    };
+}
+
+// Picks the hint that Hint shows next (REQUIREMENTS.md items 13-16).
+// Kept free of the DOM so the tests check the same choice the button makes.
+//   1. A Pencil Mark Check first, if a cell's marks have lost its answer
+//      and that check hasn't been shown in full yet.
+//   2. The easiest step that holds on what the player can see (visibleGrid)
+//      and hasn't been shown in full on this grid. An elimination counts
+//      only if it removes something still in candGrid: one the player has
+//      already made, or already been shown on cells without marks, isn't a
+//      new step. A single that's been shown gives way to the next easiest
+//      single, not to a harder technique (each technique gets the seen set).
+//   3. Otherwise the easiest new step on candGrid, which also holds the
+//      eliminations earlier hints showed on unmarked cells; the hint then
+//      names the earlier steps it builds on (citeEarlierSteps()).
+//   4. If every step that applies has been shown, start over from the
+//      easiest one rather than showing nothing (again skipping eliminations
+//      that are already made).
+//   5. Direct Reveal only when no technique applies at all.
+function selectHint(grid, candGrid, missingMark, solutionGrid, seen, visibleGrid = candGrid, shownElims = []) {
+    if (missingMark) {
+        const check = pencilMarkCheckHint(missingMark);
+        if (!seen.has(hintSeenKey(check))) return check;
+    }
+    const isNew = h => !h.eliminate || h.eliminate.some(({ r, c, digits }) => digits.some(d => candGrid[r][c].includes(d)));
+    for (const { fn } of HINT_CASCADE) {
+        const h = fn(grid, visibleGrid, solutionGrid, seen);
+        if (h && !seen.has(hintSeenKey(h)) && isNew(h)) return h;
+    }
+    const hidden = hiddenShownEliminations(shownElims, visibleGrid, candGrid);
+    if (visibleGrid !== candGrid) {
+        for (const { fn } of HINT_CASCADE) {
+            const h = fn(grid, candGrid, solutionGrid, seen);
+            if (h && !seen.has(hintSeenKey(h))) return citeEarlierSteps(h, fn, grid, visibleGrid, solutionGrid, seen, hidden);
+        }
+    }
+    for (const { fn } of HINT_CASCADE) {
+        const h = fn(grid, visibleGrid, solutionGrid);
+        if (h && isNew(h)) return h;
+    }
+    for (const { fn } of HINT_CASCADE) {
+        const h = fn(grid, candGrid, solutionGrid);
+        if (h) return citeEarlierSteps(h, fn, grid, visibleGrid, solutionGrid, new Set(), hidden);
+    }
+    return findDirectRevealFallback(grid, solutionGrid);
+}
+
+// Shown before any technique when a pencil-marked cell has lost the digit
+// that belongs there: every later deduction from those marks would be
+// built on a mistake, so this is the most useful thing Hint can say.
+function pencilMarkCheckHint({ r, c, digit }) {
+    return {
+        r, c, val: digit,
+        method: "Pencil Mark Check",
+        tier: "easy",
+        markCheck: true,
+        tier1: `One of your pencil-marked cells is missing a digit that can still go there. Check your pencil marks before going further.`,
+        tier2: `Look at the pencil marks in Row ${r+1}, Column ${c+1}. A digit that can still go there has been crossed off.`,
+        tier3: `Add the pencil mark for ${digit} back in Row ${r+1}, Column ${c+1}.`
+    };
+}
+
 // The persistent hint-trace marker (see clearHintTrace()): which cells are
 // currently marked, and the one primary cell whose correct placement means
 // this hint has been acted on and the trace should clear itself.
 let hintTraceCells = [];
 let hintTraceTarget = null;
+// The row, column or box a placement hint's reasoning is about (see
+// hint.unitCells): shaded more lightly than the trace itself so the player
+// can see *where* the hint's "only one spot" claim applies. Without it, a
+// Cross-Hatching hint framed in a column lit up just its one target cell,
+// which reads as a claim about that cell's box instead (reported live: "it
+// said there was only one place for a 3 in box 1", when box 1 really had
+// two and the hint was about column 3). Same lifecycle as the trace.
+let hintUnitCells = [];
 
 const placements = {1:[],2:[],3:[],4:[],5:[],6:[],7:[],8:[],9:[]};
 
@@ -813,6 +1041,13 @@ const DIFFICULTY_REQUIREMENTS = {
 // HINT_CASCADE *consts* need to live up here, before the seed-puzzle
 // calibration filter (which runs at load time, further down) calls into
 // the hint engine through meetsDifficultyBar.
+//
+// The optional 4th argument every HINT_CASCADE entry accepts, `skip`, is a
+// set of placementHintKey()s the placement techniques should pass over and
+// keep searching past (see showHint()). Each technique only ever returns
+// its *first* match, so without it, skipping an already-shown single meant
+// skipping that whole technique — and Hint jumped straight to Naked Pair or
+// harder even while other plain singles were still open on the board.
 function getAllUnits() {
     const units = [];
     for (let r = 0; r < 9; r++) {
@@ -880,9 +1115,9 @@ function combinations(arr, k) {
 // `function` declarations are hoisted — only the actual *call* happens
 // later, once every technique is defined. See REQUIREMENTS.md items 2-5, 7-8.
 const HINT_CASCADE = [
-    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid) => findFullHouse(grid, candGrid, solutionGrid) },
-    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid) => findHiddenSingle(candGrid, grid, solutionGrid) },
-    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid) => findNakedSingle(candGrid, grid) },
+    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid, skip) => findFullHouse(grid, candGrid, solutionGrid, skip) },
+    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid, skip) => findHiddenSingle(candGrid, grid, skip) },
+    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid, skip) => findNakedSingle(candGrid, grid, skip) },
     { tier: "medium", kind: "eliminate", fn: (grid, candGrid, solutionGrid) => findNakedPair(candGrid, solutionGrid) },
     { tier: "medium", kind: "eliminate", fn: (grid, candGrid, solutionGrid) => findLockedCandidates(candGrid, solutionGrid) },
     { tier: "medium", kind: "eliminate", fn: (grid, candGrid, solutionGrid) => findClaimingCandidates(candGrid, solutionGrid) },
@@ -1267,8 +1502,13 @@ function clearHintTrace() {
         const cell = board.children[r * 9 + c];
         if (cell) cell.classList.remove("hint-trace");
     });
+    hintUnitCells.forEach(({ r, c }) => {
+        const cell = board.children[r * 9 + c];
+        if (cell) cell.classList.remove("hint-unit");
+    });
     hintTraceCells = [];
     hintTraceTarget = null;
+    hintUnitCells = [];
 }
 
 function highlightSameNumbers(num) {
@@ -1458,8 +1698,10 @@ function buildBoard() {
     currentHintLevel = 0;
     seenHintKeys.clear();
     confirmedCandGrid = null;
+    shownEliminations = [];
     hintTraceCells = [];
     hintTraceTarget = null;
+    hintUnitCells = [];
 
     for (let r = 0; r < 9; r++) {
         givenMask[r] = [];
@@ -1582,6 +1824,11 @@ function isValidSavedPuzzleState(state) {
     return solutionIsComplete && puzzleHasGivens;
 }
 
+// Set by loadSavedGameState() when it throws away a saved puzzle for having
+// more than one solution, so init() can replace it with a fresh puzzle at
+// the same difficulty and tell the player why their game changed.
+let replacedSavedDifficulty = null;
+
 function loadSavedGameState() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (!saved) return false;
@@ -1591,6 +1838,20 @@ function loadSavedGameState() {
         if (!isValidSavedPuzzleState(state)) {
             console.warn("Sudoku: discarding a corrupted saved game instead of resuming a broken board.");
             localStorage.removeItem(STORAGE_KEY);
+            return false;
+        }
+        // Games saved before countSolutions() was fixed (REQUIREMENTS.md
+        // item 12) can hold a Hard/Expert puzzle with more than one
+        // solution. Resuming one silently brings back every symptom that
+        // fix was for: hints that contradict the stored answer, and correct-
+        // by-the-rules digits rejected as wrong. Only a *confirmed* second
+        // solution (count 2) discards the save; an inconclusive search (-1)
+        // keeps the player's game rather than throwing away real progress
+        // on a guess. See REQUIREMENTS.md item 13.
+        if (countSolutions(deepCopyGrid(state.puzzle), 2) === 2) {
+            console.warn("Sudoku: discarding a saved puzzle that has more than one solution.");
+            localStorage.removeItem(STORAGE_KEY);
+            replacedSavedDifficulty = state.difficulty || "easy";
             return false;
         }
         puzzle = state.puzzle;
@@ -1819,7 +2080,8 @@ for (let n = 1; n <= 9; n++) {
         currentHintState = null;
         currentHintLevel = 0;
         seenHintKeys.clear();
-        confirmedCandGrid = null;
+        confirmedCandGrid = carryEliminationsForward(confirmedCandGrid, getCurrentGrid());
+        shownEliminations = trimShownEliminations(shownEliminations, getCurrentGrid());
 
         // The hint this trace was marking has now actually been acted on —
         // clear it. A correct placement elsewhere on the board (unrelated
@@ -1909,6 +2171,15 @@ function cellHasAnyPencilMarks(cell) {
     return false;
 }
 
+function playerPencilMarksAt(r, c) {
+    const cell = board.children[r * 9 + c];
+    const marks = [];
+    for (let n = 1; n <= 9; n++) {
+        if (cell._pencilDigits[n].classList.contains("active")) marks.push(n);
+    }
+    return marks;
+}
+
 // Only fills cells that currently have zero pencil marks of their own —
 // it used to wipe and refill every empty cell unconditionally, silently
 // discarding any marks a player had written in by hand with no warning
@@ -1978,17 +2249,18 @@ function getCurrentGrid() {
    ========================================================================== */
 
 // 1. Full House (Visual Scanning)
-function findFullHouse(grid, candGrid, solutionGrid = solution) {
+function findFullHouse(grid, candGrid, solutionGrid = solution, skip = null) {
     for (let r = 0; r < 9; r++) {
         const emptyCols = [];
         for (let c = 0; c < 9; c++) if (grid[r][c] === 0) emptyCols.push(c);
-        if (emptyCols.length === 1) {
+        if (emptyCols.length === 1 && !(skip && skip.has(placementHintKey(r, emptyCols[0])))) {
             const c = emptyCols[0];
             const val = candGrid[r][c][0] || solutionGrid[r][c];
             return {
                 r, c, val,
                 method: "Full House",
                 tier: "easy",
+                unitCells: ALL_UNITS.find(u => u.kind === "row" && u.index === r).cells,
                 tier1: `Row ${r+1} has only one empty cell left. Try using "Full House".`,
                 tier2: `Scan Row ${r+1} to find its one empty cell, then count 1 through 9 across the row to see which digit is missing.`,
                 tier3: `Row ${r+1} is missing ${val}. Place ${val} in Row ${r+1}, Column ${c+1}!`
@@ -1998,13 +2270,14 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
     for (let c = 0; c < 9; c++) {
         const emptyRows = [];
         for (let r = 0; r < 9; r++) if (grid[r][c] === 0) emptyRows.push(r);
-        if (emptyRows.length === 1) {
+        if (emptyRows.length === 1 && !(skip && skip.has(placementHintKey(emptyRows[0], c)))) {
             const r = emptyRows[0];
             const val = candGrid[r][c][0] || solutionGrid[r][c];
             return {
                 r, c, val,
                 method: "Full House",
                 tier: "easy",
+                unitCells: ALL_UNITS.find(u => u.kind === "col" && u.index === c).cells,
                 tier1: `Column ${c+1} has only one empty cell left. Try using "Full House".`,
                 tier2: `Scan Column ${c+1} to find its one empty cell, then count 1 through 9 down the column to see which digit is missing.`,
                 tier3: `Column ${c+1} is missing ${val}. Place ${val} in Row ${r+1}, Column ${c+1}!`
@@ -2019,7 +2292,7 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
                     if (grid[r][c] === 0) empty.push({ r, c });
                 }
             }
-            if (empty.length === 1) {
+            if (empty.length === 1 && !(skip && skip.has(placementHintKey(empty[0].r, empty[0].c)))) {
                 const { r, c } = empty[0];
                 const boxNum = br * 3 + bc + 1;
                 const val = candGrid[r][c][0] || solutionGrid[r][c];
@@ -2027,6 +2300,7 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
                     r, c, val,
                     method: "Full House",
                     tier: "easy",
+                    unitCells: ALL_UNITS.find(u => u.kind === "box" && u.index === boxNum - 1).cells,
                     tier1: `Box ${boxNum} has only one empty cell left. Try using "Full House".`,
                     tier2: `Scan Box ${boxNum} to find its one empty cell, then count 1 through 9 inside the box to see which digit is missing.`,
                     tier3: `Box ${boxNum} is missing ${val}. Place ${val} in Row ${r+1}, Column ${c+1}!`
@@ -2038,12 +2312,13 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
 }
 
 // 2. Hidden Singles / Cross-Hatching — box, row, AND column scanning
-function findHiddenSingle(candGrid, grid = getCurrentGrid()) {
+function findHiddenSingle(candGrid, grid = getCurrentGrid(), skip = null) {
     for (const unit of UNITS_BOX_FIRST) {
         for (let n = 1; n <= 9; n++) {
             const spots = unit.cells.filter(({ r, c }) => candGrid[r][c].includes(n));
             if (spots.length !== 1) continue;
             const { r, c } = spots[0];
+            if (skip && skip.has(placementHintKey(r, c))) continue;
 
             let blockedByPlacedDigits = true;
             for (const { r: tr, c: tc } of unit.cells) {
@@ -2055,15 +2330,15 @@ function findHiddenSingle(candGrid, grid = getCurrentGrid()) {
             const method = blockedByPlacedDigits ? "Cross-Hatching" : "Hidden Single";
             const tier1 = blockedByPlacedDigits
                 ? `Somewhere in ${unit.label}, one digit has only a single remaining spot. Try using "${method}".`
-                : `Somewhere in ${unit.label}, pencil marks show one digit fits in only one spot. Try using "${method}".`;
+                : `Somewhere in ${unit.label}, one digit has only one spot left once ruled-out candidates are counted. Try using "${method}".`;
             const tier2 = blockedByPlacedDigits
                 ? `Trace filled numbers across intersecting rows, columns, and boxes into ${unit.label}. Watch how they block empty spots until only one spot remains for a specific candidate.`
-                : `Examine pencil marks in ${unit.label}. Only one open cell there can hold a specific missing digit.`;
+                : `Look at the candidates in ${unit.label}. Only one open cell there can still hold a specific missing digit.`;
             const tier3 = blockedByPlacedDigits
                 ? `The placed ${n}s block every open spot in ${unit.label} except Row ${r+1}, Column ${c+1}. Place ${n} here!`
-                : `Digit ${n} cannot go anywhere else in ${unit.label} based on candidate eliminations. Place ${n} in Row ${r+1}, Column ${c+1}!`;
+                : `In ${unit.label}, ${n} can only go in Row ${r+1}, Column ${c+1}; it's ruled out of every other open cell there. Place ${n} there!`;
 
-            return { r, c, val: n, method, tier: "easy", tier1, tier2, tier3 };
+            return { r, c, val: n, method, tier: "easy", unitCells: unit.cells, tier1, tier2, tier3 };
         }
     }
     return null;
@@ -2083,10 +2358,10 @@ function findHiddenSingle(candGrid, grid = getCurrentGrid()) {
 // Distinguishes the two with `isSafe()` against the *actual* placed-digit
 // grid, mirroring the same explainable-by-placement check findHiddenSingle
 // already does for Cross-Hatching vs. Hidden Single below.
-function findNakedSingle(candGrid, grid) {
+function findNakedSingle(candGrid, grid, skip = null) {
     for (let r = 0; r < 9; r++) {
         for (let c = 0; c < 9; c++) {
-            if (candGrid[r][c].length === 1) {
+            if (candGrid[r][c].length === 1 && !(skip && skip.has(placementHintKey(r, c)))) {
                 const val = candGrid[r][c][0];
                 const boxNum = Math.floor(r/3)*3 + Math.floor(c/3) + 1;
                 const explainedByPlacedDigitsAlone = grid
@@ -2095,13 +2370,13 @@ function findNakedSingle(candGrid, grid) {
 
                 const tier1 = explainedByPlacedDigitsAlone
                     ? `One cell in the grid already has only one possible digit left, once its row, column, and box are considered. Try using "Naked Single".`
-                    : `One cell in the grid is down to only one possible digit, once eliminations from earlier hints are also accounted for. Try using "Naked Single".`;
+                    : `One cell in the grid is down to only one candidate once ruled-out candidates are counted too. Try using "Naked Single".`;
                 const tier2 = explainedByPlacedDigitsAlone
                     ? `It's somewhere in Box ${boxNum}. Check each empty cell there against the numbers already placed in its row, column, and box — one of them eliminates 8 out of 9 digits, leaving only one valid choice.`
-                    : `It's somewhere in Box ${boxNum}. The placed digits alone don't narrow it down all the way — combine them with eliminations from earlier hints to find the one cell left with a single candidate.`;
+                    : `It's somewhere in Box ${boxNum}. The placed digits alone don't narrow it down all the way, but the candidates already ruled out there do: look for the cell left with a single candidate.`;
                 const tier3 = explainedByPlacedDigitsAlone
                     ? `All digits except ${val} are already present across Row ${r+1}, Column ${c+1}, or Box ${boxNum}. Place ${val} here!`
-                    : `Between digits already placed and candidates already eliminated by earlier hints, ${val} is the only one left for Row ${r+1}, Column ${c+1}. Place ${val} here!`;
+                    : `Between the digits already placed and the candidates already ruled out, ${val} is the only one left for Row ${r+1}, Column ${c+1}. Place ${val} here!`;
 
                 return { r, c, val, method: "Naked Single", tier: "easy", tier1, tier2, tier3 };
             }
@@ -2535,6 +2810,7 @@ function findUniqueRectangle(candGrid, solutionGrid = solution) {
                         if (!extraCands.includes(x) || !extraCands.includes(y) || extraCands.length <= 2) continue;
 
                         const extraCell = corners[extraIdx];
+                        const leftOver = extraCands.filter(d => d !== x && d !== y);
                         const cellList = corners.map(({ r, c }) => `Row ${r+1}, Col ${c+1}`).join(' / ');
                         return {
                             r: extraCell.r, c: extraCell.c,
@@ -2545,7 +2821,9 @@ function findUniqueRectangle(candGrid, solutionGrid = solution) {
                             highlightCells: corners,
                             tier1: `Look at pencil marks in the four-cell rectangle (${cellList}). Try using "Unique Rectangle".`,
                             tier2: `Four cells form a rectangle across two boxes. Three corners share the exact same two candidates — if the fourth corner also settled on just those two, the puzzle could be solved two different ways, which isn't allowed.`,
-                            tier3: `To keep the solution unique, eliminate pencil marks ${x} and ${y} from Row ${extraCell.r+1}, Column ${extraCell.c+1} — whatever extra candidate remains there must be the real answer.`
+                            tier3: leftOver.length === 1
+                                ? `To keep the solution unique, eliminate pencil marks ${x} and ${y} from Row ${extraCell.r+1}, Column ${extraCell.c+1}. That leaves ${leftOver[0]} as the answer there.`
+                                : `To keep the solution unique, eliminate pencil marks ${x} and ${y} from Row ${extraCell.r+1}, Column ${extraCell.c+1}. That leaves ${leftOver.join(" or ")} there.`
                         };
                     }
                 }
@@ -2567,7 +2845,7 @@ function findDirectRevealFallback(currentGrid, targetSolution) {
                     method: "Direct Reveal",
                     tier: "expert",
                     tier1: `None of this app's solving techniques apply here — this isn't a technique to learn, it's a direct reveal. Look at Row ${r+1}, Column ${c+1} in Box ${boxNum}.`,
-                    tier2: `This happens when a puzzle genuinely needs logic beyond what this app's hint engine covers — or sometimes because some of your own pencil marks are incomplete and are hiding a technique that would otherwise apply. If you're not sure, try Auto-Pencil first.`,
+                    tier2: `This happens when the next step needs logic beyond what this app's hint engine covers.`,
                     tier3: `Place ${correctVal} in Row ${r+1}, Column ${c+1}.`
                 };
             }
@@ -2589,54 +2867,32 @@ function showHint() {
     clearNumberHighlights();
 
     const currentGrid = getCurrentGrid();
-    // Hints must reason from the *true*, constraint-derived candidate set,
-    // never from the player's own hand-written pencil marks — a player is
-    // never obligated to have marked every valid candidate in a cell, and
-    // techniques like Naked Pair, X-Wing, or Unique Rectangle are only
-    // logically sound when "this cell has exactly these N candidates" is
-    // actually true. Trusting incomplete marks let the engine treat a
-    // truly tri-valent cell as bivalue and eliminate/require digits that
-    // contradicted the real solution (see REQUIREMENTS.md item 10).
+    // Hints reason from what the player can see: their own pencil marks
+    // where a cell has some, and confirmedCandGrid where it doesn't (see
+    // buildHintCandidates()). Marks are only trusted while they still hold
+    // each cell's real answer; item 10's bug came from marks that had lost
+    // it, which now gets a Pencil Mark Check hint instead (REQUIREMENTS.md
+    // items 10 and 15).
     //
     // confirmedCandGrid (see its declaration above) is the engine's own
-    // accumulated candidate state, not the player's pencil marks — seeded
-    // fresh here only the first time it's needed after the grid last
-    // changed, then reused and progressively narrowed as fully-shown
-    // elimination hints get folded into it below. Without reusing it, a
-    // technique whose only next step depends on an earlier elimination
-    // already being applied could never be reached — see REQUIREMENTS.md
-    // item 10.
+    // candidate state for cells without marks: placed-digit candidates,
+    // narrowed by every elimination Hint has shown in full. Without it, a
+    // player who doesn't use pencil marks could never reach a technique
+    // whose only next step depends on an earlier elimination (item 10).
     if (!confirmedCandGrid) confirmedCandGrid = getCandidatesGridPure(currentGrid);
-    const candGrid = confirmedCandGrid;
+    // What the hint reasons from: the player's own pencil marks where they
+    // have some, the engine's grid where they don't (REQUIREMENTS.md item 15).
+    const { candGrid, visibleGrid, missingMark } = buildHintCandidates(currentGrid, confirmedCandGrid, playerPencilMarksAt, solution);
 
-    // Easiest-technique-first cascade, shared with the difficulty rater —
-    // see HINT_CASCADE and REQUIREMENTS.md items 2-5, 7-8. Skips a hint
-    // that's already had all 3 tiers shown on this exact grid state (see
-    // seenHintKeys above), so acting on an elimination-only hint by
-    // updating pencil marks (which doesn't change the grid itself) leads
-    // to a genuinely different hint next time instead of repeating the
-    // same one forever. Falls back to the first fireable hint if every
-    // one that applies has already been fully shown, rather than
-    // showing nothing.
-    let hint = null;
-    let firstFireable = null;
-    for (const { fn } of HINT_CASCADE) {
-        const candidate = fn(currentGrid, candGrid, solution);
-        if (!candidate) continue;
-        if (!firstFireable) firstFireable = candidate;
-        if (!seenHintKeys.has(`${candidate.r}_${candidate.c}`)) {
-            hint = candidate;
-            break;
-        }
-    }
-    hint = hint || firstFireable || findDirectRevealFallback(currentGrid, solution);
+    // Which hint comes next: see selectHint() and REQUIREMENTS.md items 13-16.
+    const hint = selectHint(currentGrid, candGrid, missingMark, solution, seenHintKeys, visibleGrid, shownEliminations);
 
     if (!hint) {
         setStatusText("No more hints available.");
         return;
     }
 
-    const { r, c, tier1, tier2, tier3, method, highlightCells } = hint;
+    const { r, c, tier1, tier2, tier3, method, highlightCells, unitCells } = hint;
     const cell = board.children[r * 9 + c];
 
     // onCellClick (run via moveSelectionAndFocusTo, which also moves real
@@ -2665,7 +2921,12 @@ function showHint() {
     hintTraceCells = cellsToHighlight;
     hintTraceTarget = { r, c };
 
-    const hintKey = `${r}_${c}`;
+    const unitToShade = (unitCells || []).filter(({ r: ur, c: uc }) =>
+        !cellsToHighlight.some(({ r: hr, c: hc }) => hr === ur && hc === uc));
+    unitToShade.forEach(({ r: ur, c: uc }) => board.children[ur * 9 + uc].classList.add("hint-unit"));
+    hintUnitCells = unitToShade;
+
+    const hintKey = hintSeenKey(hint);
     if (currentHintState === hintKey) {
         currentHintLevel = (currentHintLevel % 3) + 1;
     } else {
@@ -2689,11 +2950,13 @@ function showHint() {
         // about the raw, placed-digit-only candidates ever changes on its
         // own. Place-kind hints (Full House, Hidden/Naked Single) have no
         // `eliminate` list — nothing to fold in until the suggested digit
-        // is actually placed, which already resets this grid entirely.
+        // is actually placed, which narrows this grid again (see
+        // carryEliminationsForward()).
         if (hint.eliminate && hint.eliminate.length) {
             hint.eliminate.forEach(({ r: er, c: ec, digits }) => {
                 confirmedCandGrid[er][ec] = confirmedCandGrid[er][ec].filter(x => !digits.includes(x));
             });
+            shownEliminations.push({ method: hint.method, eliminate: hint.eliminate.map(e => ({ ...e, digits: e.digits.slice() })) });
         }
     }
 
@@ -3306,17 +3569,21 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
     if (!resumed) {
         // A brand-new player should land on Easy, not Medium — Medium
         // already expects Naked Pair/Triple, Pointing, and Claiming, none
-        // of which a newbie has been introduced to yet.
-        difficultySelect.value = "easy";
+        // of which a newbie has been introduced to yet. A player whose
+        // saved puzzle was just discarded keeps their own difficulty.
+        const diff = replacedSavedDifficulty || "easy";
+        difficultySelect.value = diff;
         showGeneratingStatus("Generating initial puzzle...");
-        const res = await createNewPuzzleAsync("easy");
+        const res = await createNewPuzzleAsync(diff);
         if (res) {
             puzzle = res.puzzle;
             solution = res.solution;
             buildBoard();
             updateNumberTileStyles();
             saveGameState();
-            setStatusText("");
+            setStatusText(replacedSavedDifficulty
+                ? "Your saved puzzle turned out to have more than one answer, so here's a fresh one."
+                : "", replacedSavedDifficulty ? 8000 : 0);
         }
     }
 })();
@@ -3439,6 +3706,256 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
             } finally {
                 if (previousSave === null) localStorage.removeItem(STORAGE_KEY);
                 else localStorage.setItem(STORAGE_KEY, previousSave);
+            }
+        },
+
+        // REQUIREMENTS.md item 13: once a single has been fully shown and
+        // skipped, Hint must move on to the next *easiest* move — another
+        // single if one is open — not jump to the next technique in the
+        // cascade just because each technique only reports its first match.
+        async testHintMovesOnToNextEasiestSingle() {
+            let checked = 0;
+            for (let i = 0; i < 6; i++) {
+                const res = await createNewPuzzleAsync("easy");
+                const grid = deepCopyGrid(res.puzzle);
+                const candGrid = getCandidatesGridPure(grid);
+                let first = null;
+                for (const { fn } of HINT_CASCADE) { first = fn(grid, candGrid, res.solution); if (first) break; }
+                assert(first && !first.eliminate, "A fresh Easy puzzle should open with a placement hint");
+                const skip = new Set([placementHintKey(first.r, first.c)]);
+                let next = null;
+                for (const { fn } of HINT_CASCADE) { next = fn(grid, candGrid, res.solution, skip); if (next) break; }
+                assert(next, "No hint found after skipping the first single");
+                assert(!next.eliminate, `Jumped to ${next.method} although other singles were open`);
+                assert(next.r !== first.r || next.c !== first.c, "Skipped single was offered again");
+                assert(next.val === res.solution[next.r][next.c], `Next single (${next.method}) places a wrong digit`);
+                checked++;
+            }
+            assert(checked === 6, "Not every sample was checked");
+        },
+
+        // REQUIREMENTS.md item 13: every Full House / Hidden Single /
+        // Cross-Hatching hint carries the cells of the unit its wording
+        // names, so the board can shade that unit, and the target is in it.
+        async testPlacementHintsCarryTheirUnit() {
+            for (let i = 0; i < 4; i++) {
+                const res = await createNewPuzzleAsync("medium");
+                const grid = deepCopyGrid(res.puzzle);
+                const candGrid = getCandidatesGridPure(grid);
+                for (const [name, hint] of [
+                    ["Full House", findFullHouse(grid, candGrid, res.solution)],
+                    ["Hidden Single", findHiddenSingle(candGrid, grid)]
+                ]) {
+                    if (!hint) continue;
+                    assert(Array.isArray(hint.unitCells) && hint.unitCells.length === 9, `${name} hint has no 9-cell unit`);
+                    assert(hint.unitCells.some(({ r, c }) => r === hint.r && c === hint.c), `${name} target is outside its unit`);
+                    const unit = ALL_UNITS.find(u => u.cells === hint.unitCells);
+                    assert(unit && hint.tier1.includes(unit.label), `${name} shades a different unit than its wording names`);
+                }
+            }
+        },
+
+        // REQUIREMENTS.md item 13: a saved game whose puzzle has a confirmed
+        // second solution (saved before item 12's fix) is discarded on load
+        // instead of resumed. Restores any real save afterwards.
+        testSavedMultiSolutionPuzzleIsDiscarded() {
+            const previousSave = localStorage.getItem(STORAGE_KEY);
+            const previousReplaced = replacedSavedDifficulty;
+            try {
+                const full = Array.from({ length: 9 }, () => Array(9).fill(0));
+                solveSudoku(full);
+                const fewGivens = full.map((row, r) => row.map(v => (r === 0 ? v : 0)));
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    puzzle: fewGivens, solution: full, cells: [], difficulty: "hard"
+                }));
+                replacedSavedDifficulty = null;
+                assert(loadSavedGameState() === false, "A multi-solution save was resumed");
+                assert(localStorage.getItem(STORAGE_KEY) === null, "A multi-solution save was kept");
+                assert(replacedSavedDifficulty === "hard", "The saved difficulty wasn't kept for the replacement puzzle");
+            } finally {
+                replacedSavedDifficulty = previousReplaced;
+                if (previousSave === null) localStorage.removeItem(STORAGE_KEY);
+                else localStorage.setItem(STORAGE_KEY, previousSave);
+            }
+        },
+
+        // REQUIREMENTS.md items 14-15: the Naked Triple board from the live
+        // report, with the player's own pencil marks. They had already made
+        // the Naked Pair, Pointing Pair and Naked Triple eliminations; since
+        // Hint reasons from the marks, none of those fires again and the
+        // first hint is the genuinely new step.
+        testHintSkipsStepsAlreadyInPencilMarks() {
+            const grid = [
+                [0,0,0,8,1,0,3,7,9],[3,0,0,0,0,0,5,4,1],[7,9,1,3,5,4,8,6,2],
+                [0,0,3,0,0,0,1,2,5],[0,1,6,0,3,0,7,8,4],[0,0,7,1,0,8,6,9,3],
+                [0,0,0,0,0,1,9,3,7],[1,7,4,6,9,3,2,5,8],[0,3,9,7,8,0,4,1,6]
+            ];
+            const marks = {
+                "0,0":[2,4,5,6],"0,1":[2,4,5,6],"0,2":[2,5],"0,5":[2,6],
+                "1,1":[2,6,8],"1,2":[2,8],"1,3":[2,9],"1,4":[6,7],"1,5":[2,6,7,9],
+                "3,0":[4,8,9],"3,1":[4,8],"3,3":[4,9],"3,4":[6,7],"3,5":[6,7],
+                "4,0":[2,9],"4,3":[2,5,9],"4,5":[2,5,9],
+                "5,0":[2,4,5],"5,1":[2,4,5],"5,4":[2,4],
+                "6,0":[2,5,6,8],"6,1":[2,5,6,8],"6,2":[2,5,8],"6,3":[2,4,5],"6,4":[2,4],
+                "8,0":[2,5],"8,5":[2,5]
+            };
+            const marksAt = (r, c) => marks[`${r},${c}`] || [];
+            const sol = deepCopyGrid(grid);
+            assert(solveSudoku(sol), "Report board has no solution");
+            const { candGrid, missingMark } = buildHintCandidates(grid, getCandidatesGridPure(grid), marksAt, sol);
+            assert(!missingMark, "The reported marks were all right, but one was flagged");
+            let hint = null;
+            for (const { fn } of HINT_CASCADE) { hint = fn(grid, candGrid, sol); if (hint) break; }
+            assert(hint && hint.method === "XY-Wing", `Expected the XY-Wing, got ${hint && hint.method}`);
+            assert(hint.eliminate.length === 1 && hint.eliminate[0].r === 4 && hint.eliminate[0].c === 3 && hint.eliminate[0].digits[0] === 2,
+                "Expected the XY-Wing to remove 2 from Row 5, Column 4");
+        },
+
+        // REQUIREMENTS.md item 15: the Box 8 board from the live report. Its
+        // pencil marks still allow 1 in two cells of Box 8, so the first hint
+        // must be the XY-Wing that removes 1 from Row 7, Column 5, not a
+        // Hidden Single that leans on that elimination before it's made.
+        testHintsFollowThePlayersPencilMarks() {
+            const grid = [
+                [2,3,4,9,5,1,6,8,7],[9,1,6,2,8,7,4,5,3],[8,7,5,3,6,4,0,0,0],
+                [4,5,2,7,9,6,1,3,8],[3,6,7,1,0,8,5,9,0],[1,9,8,0,3,0,7,6,0],
+                [7,8,0,6,0,0,3,0,5],[6,4,0,0,0,0,0,7,0],[5,2,0,0,7,0,0,0,6]
+            ];
+            const marks = {
+                "2,6":[2,9],"2,7":[1,2],"2,8":[1,9],"4,4":[2,4],"4,8":[2,4],
+                "5,3":[4,5],"5,5":[2,5],"5,8":[2,4],
+                "6,2":[1,9],"6,4":[1,2,4],"6,5":[2,9],"6,7":[1,2,4],
+                "7,2":[3,9],"7,3":[5,8],"7,4":[1,2],"7,5":[2,3,5,9],"7,6":[2,8,9],"7,8":[1,9],
+                "8,2":[1,3,9],"8,3":[4,8],"8,5":[3,9],"8,6":[8,9],"8,7":[1,4]
+            };
+            const marksAt = (r, c) => marks[`${r},${c}`] || [];
+            const sol = deepCopyGrid(grid);
+            assert(solveSudoku(sol), "Report board has no solution");
+            // The engine's own grid as it stood in the report: 1 already gone
+            // from Row 7, Column 5, though the player hadn't crossed it off.
+            const engineGrid = getCandidatesGridPure(grid);
+            engineGrid[6][4] = engineGrid[6][4].filter(x => x !== 1);
+            const { candGrid } = buildHintCandidates(grid, engineGrid, marksAt, sol);
+            let hint = null;
+            for (const { fn } of HINT_CASCADE) { hint = fn(grid, candGrid, sol); if (hint) break; }
+            assert(hint && hint.method === "XY-Wing", `Expected the XY-Wing first, got ${hint && hint.method}`);
+            assert(hint.eliminate.some(({ r, c, digits }) => r === 6 && c === 4 && digits.includes(1)),
+                "The XY-Wing should remove 1 from Row 7, Column 5");
+            // Once the player crosses 1 off there, the Box 8 single is fair.
+            marks["6,4"] = [2, 4];
+            const after = buildHintCandidates(grid, engineGrid, marksAt, sol).candGrid;
+            let next = null;
+            for (const { fn } of HINT_CASCADE) { next = fn(grid, after, sol); if (next) break; }
+            assert(next && !next.eliminate && next.r === 7 && next.c === 4 && next.val === 1,
+                `Expected 1 in Row 8, Column 5 next, got ${next && next.method}`);
+        },
+
+        // REQUIREMENTS.md item 16: the board from the live report. The player
+        // had no pencil marks, and an earlier hint had ruled out 3 in Row 7,
+        // Column 2. Hint said 3 goes in Row 9, Column 2 because it had been
+        // "crossed off" everywhere else in Box 7, which the player couldn't
+        // see, and after Auto-Pencil showed 3 in both cells the claim looked
+        // false. Hints must hold on what the player can see first, name any
+        // earlier step they build on, and give the same answer before and
+        // after Auto-Pencil.
+        testHintsHoldOnWhatThePlayerCanSee() {
+            const grid = [
+                [2,6,8,3,5,1,7,4,9],[1,9,3,8,4,7,0,2,0],[7,4,5,6,9,2,1,3,8],
+                [5,1,2,7,8,0,4,9,0],[3,7,6,9,1,4,8,5,2],[4,8,9,5,2,0,0,1,7],
+                [6,0,4,1,7,9,2,8,0],[9,0,7,0,3,0,0,6,0],[8,0,1,0,6,5,9,7,0]
+            ];
+            const sol = deepCopyGrid(grid);
+            assert(solveSudoku(sol) && sol[8][1] === 3, "Report board: 3 should belong in Row 9, Column 2");
+            const engineGrid = getCandidatesGridPure(grid);
+            engineGrid[6][1] = engineGrid[6][1].filter(x => x !== 3);
+            const shown = [{ method: "X-Wing", eliminate: [{ r: 6, c: 1, digits: [3] }] }];
+            const pure = getCandidatesGridPure(grid);
+            const hintsFor = marksAt => {
+                const { candGrid, visibleGrid, missingMark } = buildHintCandidates(grid, engineGrid, marksAt, sol);
+                const seen = new Set();
+                const out = [];
+                for (let i = 0; i < 15; i++) {
+                    const h = selectHint(grid, candGrid, missingMark, sol, seen, visibleGrid, shown);
+                    out.push(h);
+                    seen.add(hintSeenKey(h));
+                }
+                return out;
+            };
+            const noMarks = hintsFor(() => []);
+            const autoPencil = hintsFor((r, c) => pure[r][c]);
+
+            const first = noMarks[0];
+            assert(!(first.r === 8 && first.c === 1), "The first hint still leans on an elimination the player can't see");
+            assert(!first.citedEliminations, `The first hint (${first.method}) needed an earlier step, though easier steps were on the board`);
+            assert(hintSeenKey(autoPencil[0]) === hintSeenKey(first) && autoPencil[0].tier3 === first.tier3,
+                "Auto-Pencil changed the first hint");
+
+            const box7 = noMarks.find(h => h.r === 8 && h.c === 1);
+            assert(box7, "Without marks, Hint never got to 3 in Row 9, Column 2");
+            assert(box7.val === 3 && box7.citedEliminations, "The Box 7 single doesn't say which earlier step it builds on");
+            assert(/3 in Row 7, Column 2/.test(box7.tier3), `The Box 7 single doesn't name the earlier step: ${box7.tier3}`);
+            assert(noMarks.indexOf(box7) > 0 && noMarks.slice(0, noMarks.indexOf(box7)).every(h => !h.citedEliminations),
+                "A step that needed an earlier hint came before steps that didn't");
+            assert(!autoPencil.some(h => h.r === 8 && h.c === 1 && !h.eliminate),
+                "With Auto-Pencil showing 3 in Row 7, Column 2, Hint still said 3 goes in Row 9, Column 2");
+            for (const h of [...noMarks, ...autoPencil]) {
+                assert(!/crossed off/.test(h.tier1 + h.tier2 + h.tier3) || h.markCheck,
+                    `${h.method} says something was crossed off: ${h.tier3}`);
+            }
+        },
+
+        // REQUIREMENTS.md item 15: a pencil-marked cell that has lost its
+        // real answer is pointed out before any technique, and doesn't feed
+        // the techniques a false premise.
+        testMissingPencilMarkIsPointedOut() {
+            const full = Array.from({ length: 9 }, () => Array(9).fill(0));
+            solveSudoku(full);
+            const grid = full.map(row => row.slice());
+            grid[0][0] = 0; grid[0][1] = 0; grid[1][0] = 0;
+            const wrong = [1,2,3,4,5,6,7,8,9].filter(d => d !== full[0][0]).slice(0, 2);
+            const marksAt = (r, c) => (r === 0 && c === 0 ? wrong : []);
+            const { candGrid, missingMark } = buildHintCandidates(grid, getCandidatesGridPure(grid), marksAt, full);
+            assert(missingMark && missingMark.r === 0 && missingMark.c === 0 && missingMark.digit === full[0][0], "The missing mark wasn't found");
+            assert(candGrid[0][0].includes(full[0][0]), "A wrong mark was used as a premise");
+            const check = pencilMarkCheckHint(missingMark);
+            assert(check.method === "Pencil Mark Check" && check.tier3.includes(String(full[0][0])), "Check hint doesn't name the digit to add back");
+            assert(!/Row \d+, Col/.test(check.tier1), "Check hint names the cell too early");
+            assert(hintSeenKey(check) !== placementHintKey(0, 0), "Check hint shares a key with the placement");
+        },
+
+        // REQUIREMENTS.md item 14: a correct placement keeps every
+        // elimination already proven instead of starting over, and never
+        // loses a cell's real answer.
+        async testCorrectPlacementKeepsEliminations() {
+            for (const diff of ["hard", "expert"]) {
+                const res = await createNewPuzzleAsync(diff);
+                const grid = deepCopyGrid(res.puzzle);
+                let candGrid = getCandidatesGridPure(grid);
+                let folded = 0;
+                for (let step = 0; step < 300 && !grid.every(row => row.every(v => v)); step++) {
+                    let hint = null;
+                    for (const { fn } of HINT_CASCADE) { hint = fn(grid, candGrid, res.solution); if (hint) break; }
+                    // Expert puzzles need the direct reveal, as in showHint().
+                    if (!hint) hint = findDirectRevealFallback(grid, res.solution);
+                    if (!hint) break;
+                    if (hint.eliminate) {
+                        hint.eliminate.forEach(({ r, c, digits }) => {
+                            candGrid[r][c] = candGrid[r][c].filter(x => !digits.includes(x));
+                        });
+                        folded++;
+                        continue;
+                    }
+                    const before = candGrid;
+                    grid[hint.r][hint.c] = res.solution[hint.r][hint.c];
+                    candGrid = carryEliminationsForward(before, grid);
+                    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+                        if (grid[r][c]) continue;
+                        assert(candGrid[r][c].includes(res.solution[r][c]), `Lost the answer at row ${r + 1}, column ${c + 1}`);
+                        assert(candGrid[r][c].every(x => before[r][c].includes(x)), `An eliminated digit came back at row ${r + 1}, column ${c + 1}`);
+                    }
+                }
+                assert(grid.every(row => row.every(v => v)), `${diff} puzzle wasn't solved with carried eliminations`);
+                assert(folded > 0, `${diff} sample used no elimination step`);
             }
         },
 
