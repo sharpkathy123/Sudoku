@@ -35,7 +35,7 @@ Each press of **Hint (H)** shows one more level for the same step, labeled "Hint
 2. **Level 2** explains why the step works on this board, with the real digit and the rows, columns or boxes involved.
 3. **Level 3** gives the move: the digit and cell to place, or the candidates to remove.
 
-The board marks the hint's own cells and shades the row, column or box the hint is about. After a step has been shown in full, the next press moves on to the next easiest step instead of repeating it.
+Each level narrows things down, and the answer shows only at level 3. Until then the board shades only the row, column or box to search (and a pattern's own cells), and leaves the cell to fill unselected; at level 3 it selects and outlines that cell so you can type the digit. After a step has been shown in full, the next press moves on to the next easiest step instead of repeating it.
 
 **Hints hold on what you can see.** A hint reasons from your own pencil marks in cells where you have some, and from the plain candidates (what Auto-Pencil would fill in) in cells where you don't. Turning Auto-Pencil on doesn't change or remove a correct hint. Hint never asks you to remove a candidate that's already gone from your marks.
 

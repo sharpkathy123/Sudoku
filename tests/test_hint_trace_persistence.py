@@ -41,8 +41,10 @@ def main():
         )
         page.wait_for_timeout(500)
 
-        page.click("#HintBtn")
-        page.wait_for_timeout(300)
+        # The cell is marked once Hint shows its answer (level 3 of 3).
+        for _ in range(3):
+            page.click("#HintBtn")
+            page.wait_for_timeout(300)
         target = page.evaluate("() => hintTraceTarget")
         if not target:
             failures.append("showHint() did not set a hintTraceTarget")

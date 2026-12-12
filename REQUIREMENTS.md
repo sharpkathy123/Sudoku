@@ -228,6 +228,12 @@ A player can learn Sudoku, and each technique, from inside the game.
   "Hint 1 of 3" to "Hint 3 of 3": level 1 names the technique and where to
   look, without giving away the cell for scanning techniques; level 2
   explains the reasoning; level 3 gives the move.
+- Each level adds to the one before, and the answer shows only at level 3,
+  on the board as well as in words. Before level 3, Hint never gives both a
+  cell and the digit that goes there, never the digit a lost pencil mark
+  needs, and never a cell outside the pattern that will change. The board
+  marks only what the words point at (the unit to search, a pattern's
+  cells), and the cell to fill is selected and outlined only at level 3.
 - New players start on Easy.
 - A first-time player can find out the rules and what Pencil Mode, Guard
   Pencil, Auto-Pencil and Hint do, and what each technique name means.
@@ -246,10 +252,12 @@ technique name a hint can show.
 Tests: `testHintWordingMatchesTheMove` (now also checks level 2 of every
 hint met in the whole-puzzle play-throughs),
 `testEveryTechniqueExplainsItselfAtLevelTwo` (each elimination technique on
-a board set up for it), `testGlossaryCoversEveryTechnique`,
-`test_hint_curriculum_wording.py`, `test_how_to_play.py`.
+a board set up for it), `testHintsKeepTheAnswerForLevelThree` (every
+placement step, the Pencil Mark Check and Direct Reveal on every cell),
+`testGlossaryCoversEveryTechnique`, `test_hint_curriculum_wording.py`,
+`test_hint_answer_only_at_level_three.py`, `test_how_to_play.py`.
 
-History: items 7, 8, 10, 13, 16, 18.
+History: items 7, 8, 10, 13, 16, 18, 19.
 
 ## Platform
 
@@ -1854,3 +1862,29 @@ Hint asked for a step to be made 207 times, and every puzzle finished.
 `test_no_input_while_generating.py`, `test_screen_reader_state.py`,
 `test_targets_and_contrast.py`, `test_win_is_calm.py` and
 `test_how_to_play.py`, run with the rest in the GitHub check.
+
+## 19. Hint gave the answer away before level 3 — ✅ Fixed
+
+**Problem:** a player saw the cell's digit before "Hint 3 of 3". From
+level 1 the board selected and outlined the cell to fill, and level 2 of
+Hidden Single and Cross-Hatching names the digit ("Box 1 still needs a
+3"), so by level 2 the player had both the cell and the digit, and level 3
+added nothing.
+
+**Fix:** R6 now says the answer shows only at level 3, on the board as well
+as in words. `showHint()` works out the level first. At levels 1 and 2 it
+shades only what the words point at (the unit to search, once the words
+name it, and a pattern's own cells) and leaves the player's selection and
+focus alone; at level 3 it selects the cell, moves focus onto it, and
+outlines it along with any cell that changes. Naked Single's box is shaded
+from level 2, where its words first name the box. `answerShownEarly()` is
+the in-page check: before level 3 a placement never names both its cell
+and its digit, a Pencil Mark Check never names the digit, and an
+elimination never names a cell outside its pattern.
+
+**Verification:** in-page suite 29/29 (new
+`testHintsKeepTheAnswerForLevelThree`; the whole-puzzle play-throughs and
+`testEveryTechniqueExplainsItselfAtLevelTwo` also run the check). New
+browser test `test_hint_answer_only_at_level_three.py`;
+`test_hint_selects_target_cell.py`, `test_hint_trace_persistence.py` and
+`test_glow_visible_under_reduced_motion.py` now press Hint three times.
