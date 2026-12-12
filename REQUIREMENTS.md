@@ -1246,3 +1246,48 @@ session had documented it at ~19 seconds after an unrelated randomization
 fix). Full suite: 10/10 in-page tests (which also run measurably faster
 now), 19/19 Playwright tests, including the new
 `test_eliminations_never_contradict_solution.py`.
+
+## 13. Hint clarity after "move on" — ✅ Fixed
+
+**Reported live:** a Cross-Hatching hint read as "only one place for a 3 in
+box 1", but Auto-Pencil showed two places for 3 in box 1. On a rebuild of
+that exact board (one solution), the hint was actually correct: it was about
+**Column 3**, where row 2 really is the 3's only spot. The hint only lit up
+its one target cell, which sits in box 1, so it read as a claim about the
+box. The same report noticed Hint "moving" to a different place without any
+digit being entered — that's item 10's move-on behavior, working as
+intended, but it exposed a second problem.
+
+Three changes:
+
+1. **The hint shades the unit it names.** Full House, Hidden Single and
+   Cross-Hatching hints now carry `unitCells` (the row, column or box their
+   wording talks about); `showHint()` gives those cells a pale `hint-unit`
+   tint under the usual violet trace on the target cell. It clears with the
+   trace (`clearHintTrace()`).
+2. **"Move on" goes to the next easiest move.** Each technique only ever
+   reported its *first* match, so once a single had been fully shown and
+   skipped, the whole technique was skipped with it, and Hint jumped to
+   Naked Pair or harder even while other plain singles were open (about 1
+   time in 5 in a 30-puzzle Medium/Hard sample). The placement techniques
+   now take an optional `skip` set and search past already-shown singles.
+   Seen-hint keys also now tell placements (`place|r_c`) and eliminations
+   (`elim|method|r_c`) apart, so a placement on a cell that happened to be
+   an earlier elimination's focal cell isn't wrongly skipped. Difficulty
+   rating (`rateSolveWithTierCascade()`) never passes `skip`, so grading is
+   unchanged.
+3. **Saved games with a multi-solution puzzle are replaced on load.** A
+   Hard/Expert game saved before item 12's fix can still hold a puzzle with
+   several solutions, which brings back wrong-looking hints and correct
+   digits rejected as wrong. `loadSavedGameState()` now discards a save
+   whose puzzle has a *confirmed* second solution (count 2; an inconclusive
+   `-1` keeps the game), and `init()` deals a fresh puzzle at the same
+   difficulty with a status line saying why.
+
+**Verification:** in-page suite 13/13, including three new tests
+(`testHintMovesOnToNextEasiestSingle`, `testPlacementHintsCarryTheirUnit`,
+`testSavedMultiSolutionPuzzleIsDiscarded`). A headless play-through of 60
+puzzles (all four tiers) with the new selection logic, where the player
+sometimes ignores a fully shown single: about 6,900 hints, no wrong
+placement, no elimination of a true answer, and 0 jumps to a harder
+technique across 2,646 states where another single was open.

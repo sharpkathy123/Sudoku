@@ -202,6 +202,7 @@ window.addEventListener('DOMContentLoaded', () => {
     --highlight-fullest-outline: #0d9488;
     --hint-trace-bg: #ede9fe;
     --hint-trace-outline: #7c3aed;
+    --hint-unit-bg: #f5f3ff;
     --wrong-bg: #fee2e2;
 
     /* Sized to fill nearly all of the available viewport width (not a
@@ -535,6 +536,13 @@ h1 {
     border-bottom: 2px solid var(--border-strong);
 }
 
+/* The row, column or box a placement hint is reasoning about (see
+   hintUnitCells): the palest tint of the hint-trace violet, declared before
+   the same-number and hint-trace rules so both still win over it. */
+.cell.hint-unit {
+    background: var(--hint-unit-bg) !important;
+}
+
 .cell.highlight-number {
     background: var(--highlight-cell) !important;
 }
@@ -757,6 +765,18 @@ let statusTimeoutId = null;
 // puzzle) — never by anything that leaves placed digits untouched.
 let seenHintKeys = new Set();
 
+// Key under which a hint goes into seenHintKeys. Placements are keyed by
+// cell alone (the same digit in the same cell is the same move whichever
+// unit or technique explains it — Full House and Hidden Single often both
+// fire on one cell), eliminations by technique and focal cell. Keeping the
+// two apart matters: a placement on a cell that merely happened to be the
+// focal cell of an earlier, already-shown elimination is a different,
+// genuinely new move and must not be skipped as "already seen".
+function placementHintKey(r, c) { return `place|${r}_${c}`; }
+function hintSeenKey(hint) {
+    return hint.eliminate ? `elim|${hint.method}|${hint.r}_${hint.c}` : placementHintKey(hint.r, hint.c);
+}
+
 // The hint engine's own working candidate grid — separate from
 // seenHintKeys above, which only tracks "don't show this exact hint
 // again," and from getCandidatesGridPure(), which always recomputes pure,
@@ -782,6 +802,14 @@ let confirmedCandGrid = null;
 // this hint has been acted on and the trace should clear itself.
 let hintTraceCells = [];
 let hintTraceTarget = null;
+// The row, column or box a placement hint's reasoning is about (see
+// hint.unitCells): shaded more lightly than the trace itself so the player
+// can see *where* the hint's "only one spot" claim applies. Without it, a
+// Cross-Hatching hint framed in a column lit up just its one target cell,
+// which reads as a claim about that cell's box instead (reported live: "it
+// said there was only one place for a 3 in box 1", when box 1 really had
+// two and the hint was about column 3). Same lifecycle as the trace.
+let hintUnitCells = [];
 
 const placements = {1:[],2:[],3:[],4:[],5:[],6:[],7:[],8:[],9:[]};
 
@@ -813,6 +841,13 @@ const DIFFICULTY_REQUIREMENTS = {
 // HINT_CASCADE *consts* need to live up here, before the seed-puzzle
 // calibration filter (which runs at load time, further down) calls into
 // the hint engine through meetsDifficultyBar.
+//
+// The optional 4th argument every HINT_CASCADE entry accepts, `skip`, is a
+// set of placementHintKey()s the placement techniques should pass over and
+// keep searching past (see showHint()). Each technique only ever returns
+// its *first* match, so without it, skipping an already-shown single meant
+// skipping that whole technique — and Hint jumped straight to Naked Pair or
+// harder even while other plain singles were still open on the board.
 function getAllUnits() {
     const units = [];
     for (let r = 0; r < 9; r++) {
@@ -880,9 +915,9 @@ function combinations(arr, k) {
 // `function` declarations are hoisted — only the actual *call* happens
 // later, once every technique is defined. See REQUIREMENTS.md items 2-5, 7-8.
 const HINT_CASCADE = [
-    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid) => findFullHouse(grid, candGrid, solutionGrid) },
-    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid) => findHiddenSingle(candGrid, grid, solutionGrid) },
-    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid) => findNakedSingle(candGrid, grid) },
+    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid, skip) => findFullHouse(grid, candGrid, solutionGrid, skip) },
+    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid, skip) => findHiddenSingle(candGrid, grid, skip) },
+    { tier: "easy",   kind: "place",     fn: (grid, candGrid, solutionGrid, skip) => findNakedSingle(candGrid, grid, skip) },
     { tier: "medium", kind: "eliminate", fn: (grid, candGrid, solutionGrid) => findNakedPair(candGrid, solutionGrid) },
     { tier: "medium", kind: "eliminate", fn: (grid, candGrid, solutionGrid) => findLockedCandidates(candGrid, solutionGrid) },
     { tier: "medium", kind: "eliminate", fn: (grid, candGrid, solutionGrid) => findClaimingCandidates(candGrid, solutionGrid) },
@@ -1267,8 +1302,13 @@ function clearHintTrace() {
         const cell = board.children[r * 9 + c];
         if (cell) cell.classList.remove("hint-trace");
     });
+    hintUnitCells.forEach(({ r, c }) => {
+        const cell = board.children[r * 9 + c];
+        if (cell) cell.classList.remove("hint-unit");
+    });
     hintTraceCells = [];
     hintTraceTarget = null;
+    hintUnitCells = [];
 }
 
 function highlightSameNumbers(num) {
@@ -1460,6 +1500,7 @@ function buildBoard() {
     confirmedCandGrid = null;
     hintTraceCells = [];
     hintTraceTarget = null;
+    hintUnitCells = [];
 
     for (let r = 0; r < 9; r++) {
         givenMask[r] = [];
@@ -1582,6 +1623,11 @@ function isValidSavedPuzzleState(state) {
     return solutionIsComplete && puzzleHasGivens;
 }
 
+// Set by loadSavedGameState() when it throws away a saved puzzle for having
+// more than one solution, so init() can replace it with a fresh puzzle at
+// the same difficulty and tell the player why their game changed.
+let replacedSavedDifficulty = null;
+
 function loadSavedGameState() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (!saved) return false;
@@ -1591,6 +1637,20 @@ function loadSavedGameState() {
         if (!isValidSavedPuzzleState(state)) {
             console.warn("Sudoku: discarding a corrupted saved game instead of resuming a broken board.");
             localStorage.removeItem(STORAGE_KEY);
+            return false;
+        }
+        // Games saved before countSolutions() was fixed (REQUIREMENTS.md
+        // item 12) can hold a Hard/Expert puzzle with more than one
+        // solution. Resuming one silently brings back every symptom that
+        // fix was for: hints that contradict the stored answer, and correct-
+        // by-the-rules digits rejected as wrong. Only a *confirmed* second
+        // solution (count 2) discards the save; an inconclusive search (-1)
+        // keeps the player's game rather than throwing away real progress
+        // on a guess. See REQUIREMENTS.md item 13.
+        if (countSolutions(deepCopyGrid(state.puzzle), 2) === 2) {
+            console.warn("Sudoku: discarding a saved puzzle that has more than one solution.");
+            localStorage.removeItem(STORAGE_KEY);
+            replacedSavedDifficulty = state.difficulty || "easy";
             return false;
         }
         puzzle = state.puzzle;
@@ -1978,17 +2038,18 @@ function getCurrentGrid() {
    ========================================================================== */
 
 // 1. Full House (Visual Scanning)
-function findFullHouse(grid, candGrid, solutionGrid = solution) {
+function findFullHouse(grid, candGrid, solutionGrid = solution, skip = null) {
     for (let r = 0; r < 9; r++) {
         const emptyCols = [];
         for (let c = 0; c < 9; c++) if (grid[r][c] === 0) emptyCols.push(c);
-        if (emptyCols.length === 1) {
+        if (emptyCols.length === 1 && !(skip && skip.has(placementHintKey(r, emptyCols[0])))) {
             const c = emptyCols[0];
             const val = candGrid[r][c][0] || solutionGrid[r][c];
             return {
                 r, c, val,
                 method: "Full House",
                 tier: "easy",
+                unitCells: ALL_UNITS.find(u => u.kind === "row" && u.index === r).cells,
                 tier1: `Row ${r+1} has only one empty cell left. Try using "Full House".`,
                 tier2: `Scan Row ${r+1} to find its one empty cell, then count 1 through 9 across the row to see which digit is missing.`,
                 tier3: `Row ${r+1} is missing ${val}. Place ${val} in Row ${r+1}, Column ${c+1}!`
@@ -1998,13 +2059,14 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
     for (let c = 0; c < 9; c++) {
         const emptyRows = [];
         for (let r = 0; r < 9; r++) if (grid[r][c] === 0) emptyRows.push(r);
-        if (emptyRows.length === 1) {
+        if (emptyRows.length === 1 && !(skip && skip.has(placementHintKey(emptyRows[0], c)))) {
             const r = emptyRows[0];
             const val = candGrid[r][c][0] || solutionGrid[r][c];
             return {
                 r, c, val,
                 method: "Full House",
                 tier: "easy",
+                unitCells: ALL_UNITS.find(u => u.kind === "col" && u.index === c).cells,
                 tier1: `Column ${c+1} has only one empty cell left. Try using "Full House".`,
                 tier2: `Scan Column ${c+1} to find its one empty cell, then count 1 through 9 down the column to see which digit is missing.`,
                 tier3: `Column ${c+1} is missing ${val}. Place ${val} in Row ${r+1}, Column ${c+1}!`
@@ -2019,7 +2081,7 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
                     if (grid[r][c] === 0) empty.push({ r, c });
                 }
             }
-            if (empty.length === 1) {
+            if (empty.length === 1 && !(skip && skip.has(placementHintKey(empty[0].r, empty[0].c)))) {
                 const { r, c } = empty[0];
                 const boxNum = br * 3 + bc + 1;
                 const val = candGrid[r][c][0] || solutionGrid[r][c];
@@ -2027,6 +2089,7 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
                     r, c, val,
                     method: "Full House",
                     tier: "easy",
+                    unitCells: ALL_UNITS.find(u => u.kind === "box" && u.index === boxNum - 1).cells,
                     tier1: `Box ${boxNum} has only one empty cell left. Try using "Full House".`,
                     tier2: `Scan Box ${boxNum} to find its one empty cell, then count 1 through 9 inside the box to see which digit is missing.`,
                     tier3: `Box ${boxNum} is missing ${val}. Place ${val} in Row ${r+1}, Column ${c+1}!`
@@ -2038,12 +2101,13 @@ function findFullHouse(grid, candGrid, solutionGrid = solution) {
 }
 
 // 2. Hidden Singles / Cross-Hatching — box, row, AND column scanning
-function findHiddenSingle(candGrid, grid = getCurrentGrid()) {
+function findHiddenSingle(candGrid, grid = getCurrentGrid(), skip = null) {
     for (const unit of UNITS_BOX_FIRST) {
         for (let n = 1; n <= 9; n++) {
             const spots = unit.cells.filter(({ r, c }) => candGrid[r][c].includes(n));
             if (spots.length !== 1) continue;
             const { r, c } = spots[0];
+            if (skip && skip.has(placementHintKey(r, c))) continue;
 
             let blockedByPlacedDigits = true;
             for (const { r: tr, c: tc } of unit.cells) {
@@ -2063,7 +2127,7 @@ function findHiddenSingle(candGrid, grid = getCurrentGrid()) {
                 ? `The placed ${n}s block every open spot in ${unit.label} except Row ${r+1}, Column ${c+1}. Place ${n} here!`
                 : `Digit ${n} cannot go anywhere else in ${unit.label} based on candidate eliminations. Place ${n} in Row ${r+1}, Column ${c+1}!`;
 
-            return { r, c, val: n, method, tier: "easy", tier1, tier2, tier3 };
+            return { r, c, val: n, method, tier: "easy", unitCells: unit.cells, tier1, tier2, tier3 };
         }
     }
     return null;
@@ -2083,10 +2147,10 @@ function findHiddenSingle(candGrid, grid = getCurrentGrid()) {
 // Distinguishes the two with `isSafe()` against the *actual* placed-digit
 // grid, mirroring the same explainable-by-placement check findHiddenSingle
 // already does for Cross-Hatching vs. Hidden Single below.
-function findNakedSingle(candGrid, grid) {
+function findNakedSingle(candGrid, grid, skip = null) {
     for (let r = 0; r < 9; r++) {
         for (let c = 0; c < 9; c++) {
-            if (candGrid[r][c].length === 1) {
+            if (candGrid[r][c].length === 1 && !(skip && skip.has(placementHintKey(r, c)))) {
                 const val = candGrid[r][c][0];
                 const boxNum = Math.floor(r/3)*3 + Math.floor(c/3) + 1;
                 const explainedByPlacedDigitsAlone = grid
@@ -2621,12 +2685,20 @@ function showHint() {
     let hint = null;
     let firstFireable = null;
     for (const { fn } of HINT_CASCADE) {
-        const candidate = fn(currentGrid, candGrid, solution);
+        const candidate = fn(currentGrid, candGrid, solution, seenHintKeys);
         if (!candidate) continue;
-        if (!firstFireable) firstFireable = candidate;
-        if (!seenHintKeys.has(`${candidate.r}_${candidate.c}`)) {
+        if (!seenHintKeys.has(hintSeenKey(candidate))) {
             hint = candidate;
             break;
+        }
+    }
+    // Everything fireable has already been fully shown: start over from the
+    // easiest one (searched again without the skip set) rather than showing
+    // nothing.
+    if (!hint) {
+        for (const { fn } of HINT_CASCADE) {
+            firstFireable = fn(currentGrid, candGrid, solution);
+            if (firstFireable) break;
         }
     }
     hint = hint || firstFireable || findDirectRevealFallback(currentGrid, solution);
@@ -2636,7 +2708,7 @@ function showHint() {
         return;
     }
 
-    const { r, c, tier1, tier2, tier3, method, highlightCells } = hint;
+    const { r, c, tier1, tier2, tier3, method, highlightCells, unitCells } = hint;
     const cell = board.children[r * 9 + c];
 
     // onCellClick (run via moveSelectionAndFocusTo, which also moves real
@@ -2665,7 +2737,12 @@ function showHint() {
     hintTraceCells = cellsToHighlight;
     hintTraceTarget = { r, c };
 
-    const hintKey = `${r}_${c}`;
+    const unitToShade = (unitCells || []).filter(({ r: ur, c: uc }) =>
+        !cellsToHighlight.some(({ r: hr, c: hc }) => hr === ur && hc === uc));
+    unitToShade.forEach(({ r: ur, c: uc }) => board.children[ur * 9 + uc].classList.add("hint-unit"));
+    hintUnitCells = unitToShade;
+
+    const hintKey = hintSeenKey(hint);
     if (currentHintState === hintKey) {
         currentHintLevel = (currentHintLevel % 3) + 1;
     } else {
@@ -3306,17 +3383,21 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
     if (!resumed) {
         // A brand-new player should land on Easy, not Medium — Medium
         // already expects Naked Pair/Triple, Pointing, and Claiming, none
-        // of which a newbie has been introduced to yet.
-        difficultySelect.value = "easy";
+        // of which a newbie has been introduced to yet. A player whose
+        // saved puzzle was just discarded keeps their own difficulty.
+        const diff = replacedSavedDifficulty || "easy";
+        difficultySelect.value = diff;
         showGeneratingStatus("Generating initial puzzle...");
-        const res = await createNewPuzzleAsync("easy");
+        const res = await createNewPuzzleAsync(diff);
         if (res) {
             puzzle = res.puzzle;
             solution = res.solution;
             buildBoard();
             updateNumberTileStyles();
             saveGameState();
-            setStatusText("");
+            setStatusText(replacedSavedDifficulty
+                ? "Your saved puzzle turned out to have more than one answer, so here's a fresh one."
+                : "", replacedSavedDifficulty ? 8000 : 0);
         }
     }
 })();
@@ -3437,6 +3518,76 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                 const parsed = JSON.parse(saved);
                 assert(Array.isArray(parsed.puzzle), "Persisted puzzle grid missing.");
             } finally {
+                if (previousSave === null) localStorage.removeItem(STORAGE_KEY);
+                else localStorage.setItem(STORAGE_KEY, previousSave);
+            }
+        },
+
+        // REQUIREMENTS.md item 13: once a single has been fully shown and
+        // skipped, Hint must move on to the next *easiest* move — another
+        // single if one is open — not jump to the next technique in the
+        // cascade just because each technique only reports its first match.
+        async testHintMovesOnToNextEasiestSingle() {
+            let checked = 0;
+            for (let i = 0; i < 6; i++) {
+                const res = await createNewPuzzleAsync("easy");
+                const grid = deepCopyGrid(res.puzzle);
+                const candGrid = getCandidatesGridPure(grid);
+                let first = null;
+                for (const { fn } of HINT_CASCADE) { first = fn(grid, candGrid, res.solution); if (first) break; }
+                assert(first && !first.eliminate, "A fresh Easy puzzle should open with a placement hint");
+                const skip = new Set([placementHintKey(first.r, first.c)]);
+                let next = null;
+                for (const { fn } of HINT_CASCADE) { next = fn(grid, candGrid, res.solution, skip); if (next) break; }
+                assert(next, "No hint found after skipping the first single");
+                assert(!next.eliminate, `Jumped to ${next.method} although other singles were open`);
+                assert(next.r !== first.r || next.c !== first.c, "Skipped single was offered again");
+                assert(next.val === res.solution[next.r][next.c], `Next single (${next.method}) places a wrong digit`);
+                checked++;
+            }
+            assert(checked === 6, "Not every sample was checked");
+        },
+
+        // REQUIREMENTS.md item 13: every Full House / Hidden Single /
+        // Cross-Hatching hint carries the cells of the unit its wording
+        // names, so the board can shade that unit, and the target is in it.
+        async testPlacementHintsCarryTheirUnit() {
+            for (let i = 0; i < 4; i++) {
+                const res = await createNewPuzzleAsync("medium");
+                const grid = deepCopyGrid(res.puzzle);
+                const candGrid = getCandidatesGridPure(grid);
+                for (const [name, hint] of [
+                    ["Full House", findFullHouse(grid, candGrid, res.solution)],
+                    ["Hidden Single", findHiddenSingle(candGrid, grid)]
+                ]) {
+                    if (!hint) continue;
+                    assert(Array.isArray(hint.unitCells) && hint.unitCells.length === 9, `${name} hint has no 9-cell unit`);
+                    assert(hint.unitCells.some(({ r, c }) => r === hint.r && c === hint.c), `${name} target is outside its unit`);
+                    const unit = ALL_UNITS.find(u => u.cells === hint.unitCells);
+                    assert(unit && hint.tier1.includes(unit.label), `${name} shades a different unit than its wording names`);
+                }
+            }
+        },
+
+        // REQUIREMENTS.md item 13: a saved game whose puzzle has a confirmed
+        // second solution (saved before item 12's fix) is discarded on load
+        // instead of resumed. Restores any real save afterwards.
+        testSavedMultiSolutionPuzzleIsDiscarded() {
+            const previousSave = localStorage.getItem(STORAGE_KEY);
+            const previousReplaced = replacedSavedDifficulty;
+            try {
+                const full = Array.from({ length: 9 }, () => Array(9).fill(0));
+                solveSudoku(full);
+                const fewGivens = full.map((row, r) => row.map(v => (r === 0 ? v : 0)));
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    puzzle: fewGivens, solution: full, cells: [], difficulty: "hard"
+                }));
+                replacedSavedDifficulty = null;
+                assert(loadSavedGameState() === false, "A multi-solution save was resumed");
+                assert(localStorage.getItem(STORAGE_KEY) === null, "A multi-solution save was kept");
+                assert(replacedSavedDifficulty === "hard", "The saved difficulty wasn't kept for the replacement puzzle");
+            } finally {
+                replacedSavedDifficulty = previousReplaced;
                 if (previousSave === null) localStorage.removeItem(STORAGE_KEY);
                 else localStorage.setItem(STORAGE_KEY, previousSave);
             }
