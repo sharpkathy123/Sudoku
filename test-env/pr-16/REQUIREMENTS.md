@@ -1291,3 +1291,45 @@ puzzles (all four tiers) with the new selection logic, where the player
 sometimes ignores a fully shown single: about 6,900 hints, no wrong
 placement, no elimination of a true answer, and 0 jumps to a harder
 technique across 2,646 states where another single was open.
+
+## 14. Hint repeats steps the player already took — ✅ Fixed
+
+**Reported live:** "The hint is telling me to do something I've already
+done." The hint said a Naked Triple of 4, 8, 9 in Row 4 lets you remove
+those marks from the other cells in Row 4, but the player's pencil marks in
+those cells (Row 4, Columns 5 and 6) already showed only 6 and 7.
+
+**Cause:** two things. The hint engine reasons only from its own candidate
+grid (`confirmedCandGrid`) and never from pencil marks (item 10), and it
+only folded in an elimination after Hint itself had shown it in full. So it
+couldn't tell when the player had already made an elimination by hand. And
+every correct placement reset `confirmedCandGrid` to `null`, which threw
+away every elimination Hint had already shown. On the reported board, Hint
+would have walked the player back through a Naked Pair (Column 5), a
+Pointing Pair (Row 5) and this Naked Triple before reaching the first new
+step, an XY-Wing that removes 2 from Row 5, Column 4.
+
+**Fix:**
+1. **Skip steps the pencil marks already show.** `showHint()` now checks
+   each elimination hint against the player's marks
+   (`eliminationAlreadyMarked()`, `playerPencilMarksAt()`). When every cell
+   it would clear has marks and none of the digits it would remove, the
+   elimination is folded into the engine's grid without being shown and the
+   search starts again. The engine still proves every elimination from its
+   own candidates, so the marks only decide whether a step is still worth
+   showing; a cell with no marks never counts as done.
+2. **Keep eliminations across correct placements.** A correct placement
+   now narrows the engine's grid (`carryEliminationsForward()`) instead of
+   resetting it. That's safe because the game only accepts correct digits,
+   and a correct digit can only remove candidates.
+
+**Verification:** in-page suite 15/15, including two new tests: the
+reported board with the player's marks (`testHintSkipsStepsAlreadyInPencilMarks`)
+and a Hard and an Expert play-through that checks a placement never brings
+back an eliminated digit or loses a cell's answer
+(`testCorrectPlacementKeepsEliminations`). A headless play-through of 100
+puzzles (all four tiers) where the player sometimes makes eliminations on
+their own: before the fix, 160 of 292 elimination hints repeated a step
+already in the marks (60 puzzles); after it, 0 of 197, with no wrong
+placement, no elimination of a true answer, and no cell ever losing its
+answer from the engine's grid.
