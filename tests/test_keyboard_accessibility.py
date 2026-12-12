@@ -54,9 +54,9 @@ def main():
         if status_role != "status" or status_live != "polite":
             failures.append(f"#status isn't a polite live region: role={status_role!r}, aria-live={status_live!r}")
 
-        # Win overlay hidden by default.
-        if page.evaluate("() => document.getElementById('winOverlay').getAttribute('aria-hidden')") != "true":
-            failures.append("#winOverlay isn't aria-hidden by default")
+        # Win panel hidden until a win.
+        if not page.evaluate("() => document.getElementById('winPanel').hidden"):
+            failures.append("#winPanel shows before the puzzle is won")
 
         # Board semantics.
         board_role, board_label = page.evaluate(

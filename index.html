@@ -642,65 +642,37 @@ button:disabled {
     animation: neonGlow 2.0s ease-out;
 }
 
+/* R9: a win gives one calm signal -- a short green glow round the board
+   (none under reduced motion, see the media query above) -- plus the
+   message and a "play another" button in the page flow under the board.
+   Nothing is laid over the page, so no control is ever covered. */
 @keyframes boardWinGlow {
-    0%   { box-shadow: 0 0 0px 0px rgba(0,255,150,0.0); }
-    30%  { box-shadow: 0 0 20px 10px rgba(0,255,150,0.8); }
-    70%  { box-shadow: 0 0 20px 10px rgba(255,200,0,0.8); }
-    100% { box-shadow: 0 0 0px 0px rgba(0,255,150,0.0); }
+    0%   { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+    40%  { box-shadow: 0 0 16px 6px rgba(22, 163, 74, 0.55); }
+    100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
 }
 
 .board-win {
-    animation: boardWinGlow 3.5s ease-out;
+    animation: boardWinGlow 2.5s ease-out;
 }
 
-#winOverlay {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
+#winPanel {
+    margin-top: 12px;
     display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 80px;
-    z-index: 1000;
-    opacity: 0;
-    transition: opacity 0.4s ease-out;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
 }
 
-#winOverlay.visible {
-    opacity: 1;
-}
-
-.win-banner {
-    background: rgba(15, 23, 42, 0.92);
-    color: #f9fafb;
-    padding: 14px 24px;
-    border-radius: 999px;
-    font-size: 18px;
-    font-weight: 700;
-    box-shadow: 0 0 18px rgba(15, 23, 42, 0.7);
-    transform: scale(0.7);
-    animation: bannerPop 0.6s ease-out forwards;
-}
-
-@keyframes bannerPop {
-    0%   { transform: scale(0.7) translateY(-20px); opacity: 0; }
-    60%  { transform: scale(1.1) translateY(0); opacity: 1; }
-    100% { transform: scale(1.0) translateY(0); opacity: 1; }
+#winPanel[hidden] {
+    display: none;
 }
 
 #winMessage {
-    margin-top: 12px;
+    margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: #15803d;
-    min-height: 20px;
-}
-
-#confettiCanvas {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 999;
+    color: #166534;
 }
 </style>
 </head>
@@ -746,12 +718,10 @@ button:disabled {
     <div id="boardRows" class="sr-rows"></div>
     <div class="board" id="board" role="grid" aria-label="Sudoku board" title="Keyboard shortcut: B jumps here from any button"></div>
 
-    <canvas id="confettiCanvas" aria-hidden="true"></canvas>
-    <div id="winOverlay" aria-hidden="true">
-        <div class="win-banner">Puzzle Complete! 🎉</div>
+    <div id="winPanel" hidden>
+        <p id="winMessage"></p>
+        <button id="winNewGameBtn" class="btn-primary" tabindex="0" title="Starts a new puzzle at the level chosen above">Play Another Puzzle</button>
     </div>
-
-    <div id="winMessage"></div>
     
     <footer style="margin-top: 16px; font-size: 11px; color: var(--text-soft); text-align: center;">
         <a href="https://github.com/sharpkathy123/Sudoku" target="_blank" rel="noopener" style="color: var(--text-soft); text-decoration: underline;">
@@ -1041,9 +1011,8 @@ const numberBar = document.getElementById("numberBar");
 const statusEl = document.getElementById("status");
 const winMessage = document.getElementById("winMessage");
 const difficultySelect = document.getElementById("difficulty");
-const winOverlay = document.getElementById("winOverlay");
-const confettiCanvas = document.getElementById("confettiCanvas");
-const ctx = confettiCanvas.getContext("2d");
+const winPanel = document.getElementById("winPanel");
+const winNewGameBtn = document.getElementById("winNewGameBtn");
 
 function maybeShowExpertIntro(diff) {
     if (diff !== "expert") return false;
@@ -3152,95 +3121,42 @@ async function createNewPuzzleAsync(difficulty, generationId = ++activeGeneratio
 /* ==========================================================================
    7. CONFETTI & WIN HANDLER
    ========================================================================== */
-function resizeConfettiCanvas() {
-    confettiCanvas.width = window.innerWidth;
-    confettiCanvas.height = window.innerHeight;
-}
-window.addEventListener("resize", resizeConfettiCanvas);
-resizeConfettiCanvas();
-
-let confettiPieces = [];
-let confettiRunning = false;
-
-function startConfetti() {
-    resizeConfettiCanvas();
-    confettiPieces = [];
-    const colors = ["#ff4b5c", "#ffb400", "#3ae374", "#17c0eb", "#9b59b6"];
-    for (let i = 0; i < 200; i++) {
-        confettiPieces.push({
-            x: Math.random() * confettiCanvas.width,
-            y: Math.random() * -confettiCanvas.height,
-            w: 6 + Math.random() * 4,
-            h: 8 + Math.random() * 6,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            speedY: 2 + Math.random() * 4,
-            speedX: -1 + Math.random() * 2,
-            rotation: Math.random() * Math.PI * 2,
-            rotationSpeed: -0.1 + Math.random() * 0.2
-        });
-    }
-    confettiRunning = true;
-    requestAnimationFrame(confettiLoop);
-}
-
-function confettiLoop() {
-    if (!confettiRunning) return;
-    ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
-    let active = false;
-    confettiPieces.forEach(p => {
-        if (p.y <= confettiCanvas.height + 20) {
-            p.x += p.speedX;
-            p.y += p.speedY;
-            p.rotation += p.rotationSpeed;
-            active = true;
-            ctx.save();
-            ctx.translate(p.x, p.y);
-            ctx.rotate(p.rotation);
-            ctx.fillStyle = p.color;
-            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-            ctx.restore();
-        }
-    });
-    if (active) requestAnimationFrame(confettiLoop);
-    else stopConfetti();
-}
-
-function stopConfetti() {
-    confettiRunning = false;
-    ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
-}
-
 function stopBoardAnimations() {
-    winOverlay.classList.remove("visible");
-    winOverlay.setAttribute("aria-hidden", "true");
+    // Leaving the win (New Game, Restart, a level change): hide the win
+    // panel. If focus was on its button, put it on New Game rather than
+    // letting it fall to the page.
+    if (!winPanel.hidden && winPanel.contains(document.activeElement)) {
+        document.getElementById("newGameBtn").focus({ preventScroll: true });
+    }
+    winPanel.hidden = true;
     board.classList.remove("board-win");
-    stopConfetti();
 }
 
+// R9: one calm signal for a win. The status line (next to the board, read
+// out by screen readers) says so, the board glows once, and a panel under
+// the board -- in the page flow, so it never covers a control -- offers
+// the next step. Every control keeps working.
 function onWin() {
-    if (gameWon) return;
+    // Called on a short delay after the last digit; a New Game in between
+    // means there's nothing to celebrate any more.
+    if (gameWon || !isBoardSolved()) return;
     gameWon = true;
     board.classList.add("board-win");
-    winOverlay.classList.add("visible");
-    winOverlay.setAttribute("aria-hidden", "false");
     winMessage.textContent = "Puzzle complete! Great job.";
+    winPanel.hidden = false;
+    setStatusText("Puzzle complete! Great job. Play Another Puzzle is below the board, or press New Game (N).");
     localStorage.removeItem(STORAGE_KEY);
-    startConfetti();
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    winPanel.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
 }
 
-// Tap-to-skip: the win banner sits at a fixed distance from the top of the
-// viewport and can overlap the control buttons on short screens, and
-// confetti otherwise keeps falling for several seconds on its own. Neither
-// the overlay nor the banner intercepts clicks (both are pointer-events:
-// none, see CSS), so this listens on the whole document instead of any one
-// element — tapping anywhere, including "through" the banner onto a
-// button underneath, immediately clears all three (overlay, confetti,
-// board glow) without exiting the won state itself.
+winNewGameBtn.addEventListener("click", () => {
+    document.getElementById("newGameBtn").click();
+});
+
+// Tapping anywhere stops the win glow early.
 document.addEventListener("click", () => {
-    if (!gameWon) return;
-    if (winOverlay.classList.contains("visible") || confettiRunning || board.classList.contains("board-win")) {
-        stopBoardAnimations();
-    }
+    if (board.classList.contains("board-win")) board.classList.remove("board-win");
 });
 
 // Same idea, but for the smaller in-progress glow (a row/column/box/digit
