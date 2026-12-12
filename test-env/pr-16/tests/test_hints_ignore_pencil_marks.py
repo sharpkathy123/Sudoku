@@ -18,6 +18,11 @@ Fixed by having showHint() always call getCandidatesGridPure() (the same
 constraint-derived computation the test harness already used), and
 deleting the DOM-reading getCandidatesGrid() entirely -- it had exactly
 one caller.
+
+Since REQUIREMENTS.md item 15, hints do follow the player's marks again, but
+only through buildHintCandidates(), which intersects them with the
+constraint-derived candidates and never trusts a cell whose marks have lost
+its real answer. Garbage marks (every digit) therefore still change nothing.
 """
 import sys
 
