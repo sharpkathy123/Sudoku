@@ -58,7 +58,7 @@ def main():
         page.keyboard.press("h")
         page.wait_for_timeout(150)
         status = page.evaluate("() => document.getElementById('status').textContent")
-        if "Tier 1" not in status:
+        if "Hint 1 of 3" not in status:
             failures.append(f"'h' didn't trigger a hint: {status!r}")
 
         # F triggers Highlight Fullest.
@@ -85,7 +85,7 @@ def main():
         page.keyboard.press("h")
         page.wait_for_timeout(100)
         status_after = page.evaluate("() => document.getElementById('status').textContent")
-        if "Tier 1" in status_after:
+        if "Hint 1 of 3" in status_after:
             failures.append("'h' triggered Hint even while the difficulty select was focused")
 
         browser.close()

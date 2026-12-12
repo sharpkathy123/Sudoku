@@ -1,28 +1,18 @@
 """Regression test: a Naked Single hint never claims "already present" for
-a digit that was only ruled out by an earlier hint's own elimination.
+a digit that is only gone from the cell's pencil marks.
 
-Reported live: after cycling several hints' tiers to completion without
-placing anything (the chaining fix a few commits back lets those
-eliminations persist), a Naked Single showed up saying "All digits except
-8 are already present across Row 6, Column 8, or Box 6." The player
-checked that row/column/box for placed digits and couldn't find several
-of the named digits there -- because they weren't placed anywhere; they'd
-only been eliminated as candidates by earlier hints. The wording claimed
-a much simpler (and false) justification than what was actually true.
+Reported live: a Naked Single said "All digits except 8 are already
+present across Row 6, Column 8, or Box 6." The player checked that row,
+column and box for placed digits and couldn't find several of the named
+digits there, because they weren't placed anywhere; they had only been
+crossed off as candidates.
 
-findNakedSingle used to always use this "already present" phrasing,
-written back when candGrid could only ever be pure, placed-digit-derived
-candidates (before hints could chain). Now that showHint() reuses and
-narrows a persistent confirmedCandGrid across presses, a cell can drop to
-one candidate two different ways: every other digit really is placed
-somewhere in its row/column/box (the original case this wording is
-accurate for), or some of those digits were only eliminated by an
-earlier hint. Fixed by checking with isSafe() against the actual
-placed-digit grid whether the single candidate is explainable by
-placement alone, and using different, honest wording when it isn't --
-mirroring the same distinction findHiddenSingle already draws between
-"Cross-Hatching" (blocked by placed digits) and "Hidden Single" (needs
-candidate eliminations).
+Hints reason from the player's own pencil marks where a cell has some
+(REQUIREMENTS.md R4), so a cell can be down to one candidate two ways:
+every other digit really is placed in its row, column or box, or some of
+them were crossed off in the marks. findNakedSingle checks with isSafe()
+against the placed digits which case it is, and only says "already
+present" when that's true; otherwise it points to the pencil marks.
 """
 import sys
 
@@ -48,8 +38,8 @@ def main():
         result = page.evaluate(
             """() => {
                 // Hand-build a case where a cell's basic (placed-digit-only)
-                // candidates are {5, 6, 8}, but an earlier hint has already
-                // eliminated 5 and 6 from the *working* candidate grid --
+                // candidates are {5, 6, 8}, but the player has crossed 5 and
+                // 6 off that cell's pencil marks --
                 // exactly the live scenario, without depending on randomly
                 // generated puzzles to happen to produce one.
                 const grid = Array.from({ length: 9 }, () => Array(9).fill(0));
@@ -65,12 +55,12 @@ def main():
                 const basic = [1,2,3,4,5,6,7,8,9].filter(n => isSafe(grid, 5, 7, n));
 
                 const trueCand = getCandidatesGridPure(grid);
-                trueCand[5][7] = trueCand[5][7].filter(x => x !== 5 && x !== 6); // simulate prior chained eliminations
+                trueCand[5][7] = trueCand[5][7].filter(x => x !== 5 && x !== 6); // 5 and 6 crossed off in the marks
 
                 const chained = findNakedSingle(trueCand, grid);
 
-                // And the ordinary, non-chained case for comparison: no
-                // extra elimination applied, so it should keep the
+                // And the ordinary case for comparison: nothing crossed
+                // off, so it should keep the
                 // original "already present" wording.
                 const basicOnly = findNakedSingle(getCandidatesGridPure(grid), grid);
 
@@ -89,11 +79,11 @@ def main():
                 f"(got {result['basicCandidateCount']} candidates) -- adjust the hand-built grid"
             )
         elif not result["chainedVal"]:
-            failures.append("findNakedSingle didn't fire on the chained-elimination candidate grid at all")
+            failures.append("findNakedSingle didn't fire on the crossed-off candidate grid at all")
         elif "already present" in (result["chainedTier3"] or ""):
             failures.append(
                 f"Naked Single still claims digits are 'already present' when they were only "
-                f"ruled out by an earlier hint's elimination: {result['chainedTier3']!r}"
+                f"crossed off in the pencil marks: {result['chainedTier3']!r}"
             )
 
         browser.close()

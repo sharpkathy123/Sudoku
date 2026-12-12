@@ -1,4 +1,4 @@
-"""Requirement R4 (REQUIREMENTS.md): only a correct digit ever lands on the
+"""Requirement R2 (REQUIREMENTS.md): only a correct digit ever lands on the
 board, and given cells can't be changed.
 
 Types a wrong digit into an empty cell and any digit into a given cell,
