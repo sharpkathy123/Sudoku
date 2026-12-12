@@ -485,6 +485,13 @@ h1 {
     opacity: 0.55;
 }
 
+/* Buttons that act on the board are switched off while a new puzzle is
+   being made (REQUIREMENTS.md R3). */
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .cell {
     width: var(--cell-size);
     height: var(--cell-size);
@@ -751,6 +758,10 @@ let selectedCell = null;
 let selectedNumber = null;
 let gameWon = false;
 let activeGenerationId = 0;
+// Which New Game / level change owns the board right now. Only the newest
+// request may unlock the board or show its puzzle (REQUIREMENTS.md R3).
+let boardGenerationRequest = 0;
+let puzzleGenerating = false;
 
 let currentHintState = null;
 let currentHintLevel = 0;
@@ -1354,14 +1365,48 @@ function showGeneratingStatus(text = "Generating puzzle...") {
     statusEl.innerHTML = `<span class="status-msg">${gearSVG} ${text}</span>`;
 }
 
-// The old board stays fully interactive while a new one generates in the
-// background (createNewPuzzleAsync is async and can take a couple of
-// seconds on Hard/Expert) — without this, a player can select cells and
-// place digits on a puzzle that's about to be discarded out from under
-// them. Toggled around every real (non-test) generation call.
+// While a new puzzle is being made (createNewPuzzleAsync is async and can
+// take a few seconds on Hard), nothing the player does may reach the old
+// board, because it's about to be thrown away (REQUIREMENTS.md R3). That
+// covers taps, digit and arrow keys, and every button that acts on the
+// board. `inert` takes the board and number pad out of focus and pointer
+// input; the buttons are disabled, which also stops their shortcuts; and
+// every handler checks puzzleGenerating as a last guard. New Game and the
+// level menu stay live: they start a newer puzzle, and the board stays
+// locked until that newest one is shown (generateAndShowPuzzle()).
+const BOARD_ACTION_BUTTON_IDS = ["restartBtn", "clearNotesBtn", "highlightLeastBtn", "autoPencilBtn", "HintBtn"];
 function setBoardInteractive(enabled) {
+    puzzleGenerating = !enabled;
     board.classList.toggle("generating", !enabled);
     numberBar.classList.toggle("generating", !enabled);
+    board.inert = !enabled;
+    numberBar.inert = !enabled;
+    board.setAttribute("aria-busy", String(!enabled));
+    BOARD_ACTION_BUTTON_IDS.forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = !enabled;
+    });
+}
+
+// Makes a new puzzle and shows it. A newer call (a second New Game tap, or
+// a level change) takes over: the older one's result is dropped and the
+// board stays locked until the newest puzzle is on it.
+async function generateAndShowPuzzle(diff, statusText = "Generating puzzle...") {
+    const request = ++boardGenerationRequest;
+    stopBoardAnimations();
+    showGeneratingStatus(statusText);
+    setBoardInteractive(false);
+    const res = await createNewPuzzleAsync(diff);
+    if (request !== boardGenerationRequest) return null;
+    setBoardInteractive(true);
+    if (!res) return null;
+    puzzle = res.puzzle;
+    solution = res.solution;
+    difficultyOfShownPuzzle = diff;
+    buildBoard();
+    updateNumberTileStyles();
+    saveGameState();
+    return res;
 }
 
 function clearNumberHighlights() {
@@ -1415,7 +1460,7 @@ function highlightSameNumbers(num) {
 }
 
 function onCellClick(cell) {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
     if (selectedCell) selectedCell.classList.remove("selected");
 
     // "Select a cell first." nudges toward exactly this action, so once it
@@ -1512,7 +1557,7 @@ function updateCellAriaLabel(cell) {
 // has to be kept in sync with the real placement logic.
 board.addEventListener("keydown", (e) => {
     const cell = e.target.closest(".cell");
-    if (!cell) return;
+    if (!cell || puzzleGenerating) return;
 
     const r = parseInt(cell.dataset.row, 10);
     const c = parseInt(cell.dataset.col, 10);
@@ -1736,7 +1781,10 @@ function loadSavedGameState() {
         }
         puzzle = state.puzzle;
         solution = state.solution;
-        if (state.difficulty) difficultySelect.value = state.difficulty;
+        if (state.difficulty) {
+            difficultySelect.value = state.difficulty;
+            difficultyOfShownPuzzle = state.difficulty;
+        }
         if (typeof state.guardNotesMode !== "undefined") {
             guardNotesMode = state.guardNotesMode;
             guardNotesToggle.textContent = `Guard Pencil: ${guardNotesMode ? "ON" : "OFF"} (G)`;
@@ -1869,7 +1917,7 @@ for (let n = 1; n <= 9; n++) {
     });
 
     tile.addEventListener("click", () => {
-        if (gameWon) return;
+        if (gameWon || puzzleGenerating) return;
 
         if (!selectedCell) {
             setStatusText("Select a cell first.", 2000);
@@ -2065,7 +2113,7 @@ function playerPencilMarksAt(r, c) {
 // left completely alone; this is a supplement for untouched cells, not
 // a wholesale replacement of the player's own notes.
 function autoFillAllPencils() {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
     const currentGrid = getCurrentGrid();
     let notesAdded = 0;
     let cellsSkipped = 0;
@@ -2728,7 +2776,7 @@ function findDirectRevealFallback(currentGrid, targetSolution) {
 }
 
 function showHint() {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
 
     if (isBoardSolved()) {
         setStatusText("Board is complete!");
@@ -3222,12 +3270,31 @@ const CONFIRM_BEFORE_SHORTCUT = {
     restartBtn: "Restart this puzzle? This clears every number and pencil mark you've entered.",
     clearNotesBtn: "Clear all pencil marks across the board?",
 };
+// A tap on one of these three buttons asks too, but only when it would
+// actually throw something away: a placed digit or a pencil mark for New
+// Game and Restart, a pencil mark for Clear Pencil Marks
+// (REQUIREMENTS.md R3). A shortcut has already asked, so it isn't asked twice.
+let shortcutAlreadyConfirmed = false;
+function boardHasPlayerProgress() {
+    if (!board.children.length || !puzzle.length) return false;
+    const grid = getCurrentGrid();
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+        if (grid[r][c] && !givenMask[r][c]) return true;
+    }
+    return hasActivePencilMarksOnBoard();
+}
+function confirmLosingProgress(buttonId) {
+    // While a puzzle is being made, the old board is going away anyway.
+    if (shortcutAlreadyConfirmed || gameWon || puzzleGenerating) return true;
+    const wouldLose = buttonId === "clearNotesBtn" ? hasActivePencilMarksOnBoard() : boardHasPlayerProgress();
+    return !wouldLose || confirm(CONFIRM_BEFORE_SHORTCUT[buttonId]);
+}
 document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (document.activeElement === difficultySelect) return;
     const key = e.key.toLowerCase();
 
-    if (key === "b") {
+    if (key === "b" && !puzzleGenerating) {
         e.preventDefault();
         const cell = selectedCell || board.querySelector('.cell[tabindex="0"]') || board.children[0];
         moveSelectionAndFocusTo(cell);
@@ -3237,9 +3304,17 @@ document.addEventListener("keydown", (e) => {
     const targetId = KEYBOARD_SHORTCUTS[key];
     if (targetId) {
         e.preventDefault();
+        // A button that's switched off right now (while a new puzzle is
+        // being made) ignores its shortcut too, without asking anything.
+        if (document.getElementById(targetId).disabled) return;
         const confirmMessage = CONFIRM_BEFORE_SHORTCUT[targetId];
         if (confirmMessage && !confirm(confirmMessage)) return;
-        document.getElementById(targetId).click();
+        shortcutAlreadyConfirmed = Boolean(confirmMessage);
+        try {
+            document.getElementById(targetId).click();
+        } finally {
+            shortcutAlreadyConfirmed = false;
+        }
     }
 });
 
@@ -3247,22 +3322,14 @@ document.addEventListener("keydown", (e) => {
    8. EVENT BINDINGS & INIT
    ========================================================================== */
 document.getElementById("newGameBtn").addEventListener("click", async () => {
+    if (!confirmLosingProgress("newGameBtn")) return;
     const diff = difficultySelect.value || "medium";
-    stopBoardAnimations();
-    showGeneratingStatus("Generating new puzzle...");
-    setBoardInteractive(false);
-    const res = await createNewPuzzleAsync(diff);
-    setBoardInteractive(true);
-    if (!res) return;
-    puzzle = res.puzzle;
-    solution = res.solution;
-    buildBoard();
-    updateNumberTileStyles();
-    saveGameState();
-    if (!maybeShowExpertIntro(diff)) setStatusText("");
+    const res = await generateAndShowPuzzle(diff, "Generating new puzzle...");
+    if (res && !maybeShowExpertIntro(diff)) setStatusText("");
 });
 
 document.getElementById("restartBtn").addEventListener("click", () => {
+    if (puzzleGenerating || !confirmLosingProgress("restartBtn")) return;
     stopBoardAnimations();
     buildBoard();
     updateNumberTileStyles();
@@ -3271,7 +3338,7 @@ document.getElementById("restartBtn").addEventListener("click", () => {
 });
 
 document.getElementById("clearNotesBtn").addEventListener("click", () => {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating || !confirmLosingProgress("clearNotesBtn")) return;
     [...board.children].forEach(cell => {
         const r = parseInt(cell.dataset.row, 10);
         const c = parseInt(cell.dataset.col, 10);
@@ -3282,7 +3349,7 @@ document.getElementById("clearNotesBtn").addEventListener("click", () => {
 });
 
 document.getElementById("highlightLeastBtn").addEventListener("click", () => {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
 
     if (selectedCell) selectedCell.classList.remove("selected");
     selectedCell = null;
@@ -3392,20 +3459,19 @@ document.getElementById("highlightLeastBtn").addEventListener("click", () => {
     setStatusText(`Highlighting fullest area(s) [${unitDescriptions.join(", ")}] — only ${minEmpty} empty space(s) remaining!`);
 });
 
+// Changing the level starts a new puzzle, so it asks first when that would
+// throw away progress (arrow keys on a focused menu change it easily).
+// Declining puts the menu back to the level being played.
+let difficultyOfShownPuzzle = difficultySelect.value;
 difficultySelect.addEventListener("change", async () => {
     const diff = difficultySelect.value;
-    stopBoardAnimations();
-    showGeneratingStatus("Generating puzzle...");
-    setBoardInteractive(false);
-    const res = await createNewPuzzleAsync(diff);
-    setBoardInteractive(true);
-    if (!res) return;
-    puzzle = res.puzzle;
-    solution = res.solution;
-    buildBoard();
-    updateNumberTileStyles();
-    saveGameState();
-    if (!maybeShowExpertIntro(diff)) setStatusText("");
+    if (!gameWon && !puzzleGenerating && boardHasPlayerProgress() &&
+        !confirm("Change the level? This starts a new puzzle and discards the current puzzle's progress.")) {
+        difficultySelect.value = difficultyOfShownPuzzle;
+        return;
+    }
+    const res = await generateAndShowPuzzle(diff, "Generating puzzle...");
+    if (res && !maybeShowExpertIntro(diff)) setStatusText("");
 });
 
 document.getElementById("autoPencilBtn").addEventListener("click", autoFillAllPencils);
@@ -3420,14 +3486,8 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
         // saved puzzle was just discarded keeps their own difficulty.
         const diff = replacedSavedDifficulty || "easy";
         difficultySelect.value = diff;
-        showGeneratingStatus("Generating initial puzzle...");
-        const res = await createNewPuzzleAsync(diff);
+        const res = await generateAndShowPuzzle(diff, "Generating initial puzzle...");
         if (res) {
-            puzzle = res.puzzle;
-            solution = res.solution;
-            buildBoard();
-            updateNumberTileStyles();
-            saveGameState();
             setStatusText(replacedSavedDifficulty
                 ? "Your saved puzzle turned out to have more than one answer, so here's a fresh one."
                 : "", replacedSavedDifficulty ? 8000 : 0);
