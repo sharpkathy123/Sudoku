@@ -8,7 +8,7 @@ A clean, responsive Sudoku web application optimized for mobile devices (iOS/And
 
 ## ✨ Features
 
-* **📱 iPhone & Android Optimized:** Uses fluid CSS (`clamp()`, `vw`) and dynamic viewport scaling so the board fits any screen without scrolling. Every button also has a letter shortcut on a keyboard.
+* **📱 iPhone & Android Optimized:** Sizes the board from both the window's width and its height, so the whole board fits on screen in a phone, a tablet window or a short laptop screen without scrolling, and quick taps never zoom the page. Every button also has a letter shortcut on a keyboard.
 * **🌐 Real Offline Support:** A Service Worker (`sw.js`) caches the app after your first visit, so it keeps working with no connection, Airplane Mode included. (It needs one visit online first, like any offline-capable app.)
 * **📲 PWA & Home Screen Ready:** Includes web app configuration, black translucent status bar styling, and a canvas-drawn app icon.
 * **💾 Automatic Progress Saving:** Saves your filled cells, pencil marks, Guard Pencil setting and difficulty to `localStorage`, so closing or refreshing the app picks up exactly where you left off. A damaged save is replaced with a fresh puzzle instead of a broken board.
@@ -35,7 +35,7 @@ Each press of **Hint (H)** shows one more level for the same step, labeled "Hint
 2. **Level 2** explains why the step works on this board, with the real digit and the rows, columns or boxes involved.
 3. **Level 3** gives the move: the digit and cell to place, or the candidates to remove.
 
-Each level narrows things down, and the answer shows only at level 3. Until then the board shades only the row, column or box to search (and a pattern's own cells), and leaves the cell to fill unselected; at level 3 it selects and outlines that cell so you can type the digit. After a step has been shown in full, the next press moves on to the next easiest step instead of repeating it.
+Each level narrows things down, and the answer shows only at level 3. Until then the board shades only the row, column or box to search (and a pattern's own cells), and leaves the cell to fill unselected; at level 3 it selects and outlines that cell so you can type the digit. A Direct Reveal names its cell from the start, and a Pencil Mark Check at level 2, so the board marks the cell from then on. After a step has been shown in full, the next press moves on to the next easiest step instead of repeating it.
 
 **Hints hold on what you can see.** A hint reasons from your own pencil marks in cells where you have some, and from the plain candidates (what Auto-Pencil would fill in) in cells where you don't. Turning Auto-Pencil on doesn't change or remove a correct hint. Hint never asks you to remove a candidate that's already gone from your marks.
 

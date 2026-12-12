@@ -251,6 +251,14 @@ test fails.
   selected, outlined or focused, the words never give both that cell and
   its digit, and a cell outside a pattern that changes isn't outlined; at
   level 3 the cell is selected and focused and the answer can be typed.
+- **`test_hint_marks_named_cell.py`** (requirement R6) — a Direct Reveal
+  selects and outlines its cell from level 1, and a Pencil Mark Check
+  from level 2, where their words first name the cell.
+- **`test_board_fits_screen.py`** (requirement R9) — at ten window shapes,
+  from phones to a short laptop and an iPad window, the whole board fits
+  the window's height and width (unless the cells are at their 30px
+  floor), still fits after Hint and a label change and after a resize,
+  and double-tap zoom is off.
 
 ## Adding a new one
 

@@ -26,7 +26,10 @@ def main():
         board_widths = {}
 
         for w in widths:
-            page = browser.new_page(viewport={"width": w, "height": 900})
+            # Tall enough that the window's height never limits the board
+            # (it fits the height too, see test_board_fits_screen.py), so
+            # this measures how the board follows the width.
+            page = browser.new_page(viewport={"width": w, "height": 1400})
             page.goto(f"{base_url}/index.html", wait_until="networkidle")
             page.wait_for_function("() => document.querySelectorAll('.cell').length === 81")
             page.wait_for_timeout(150)
