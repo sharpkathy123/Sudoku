@@ -1,39 +1,25 @@
-"""Regression test: Hint can chain an elimination-only technique into the
-technique it unlocks, instead of getting stuck repeating the first one
-forever.
+"""Regression test: when the next step depends on an elimination, Hint
+shows that elimination again and asks the player to make it, and moves on
+once they have. It never acts as if a step it only showed had been made.
 
-Reported live: "This 'acceptable limitation' means that I can't finish
-this puzzle without making a wild guess." The player had fully cycled a
-Naked Triple hint, erased the pencil marks it named, and asked for
-another hint -- and kept getting the exact same Naked Triple, with no
-way to progress, even though nothing was actually wrong with the puzzle.
+History. Reported live: "This 'acceptable limitation' means that I can't
+finish this puzzle without making a wild guess." Hint kept repeating the
+same Naked Triple with no way forward. The first fix remembered every
+elimination Hint had shown and reasoned from that hidden grid. That let
+Hint move on, but it also let it give hints that only held if the player
+had made steps they never made (reported live: a Naked Single in a cell
+whose plain candidates were still 1 and 2, after the player had only
+tapped Hint). REQUIREMENTS.md R4 and R5 now say: showing a step isn't
+making it, and if the next step needs an elimination the player hasn't
+made, Hint shows that elimination again and asks them to cross it off.
 
-Root cause: the puzzle generator's own solver
-(rateSolveWithTierCascade(), and separately the in-page test suite's
-testHintObjectsWellFormed) both prove a puzzle solvable by *chaining*
-techniques -- applying each one's eliminations into a working candidate
-grid, then re-running the cascade so the next technique in the chain
-becomes visible. showHint() never did this: every call recomputed
-candidates from scratch from placed digits only, with no memory of
-eliminations already fully shown. So whenever the *next* logical step
-only became visible after an earlier elimination was actually applied,
-Hint could never reach it -- the same already-fully-shown hint would
-just keep winning the cascade forever, because nothing it looks at ever
-changed.
-
-Fixed with confirmedCandGrid: a working candidate grid that persists
-across Hint presses (reset only when the real grid changes -- a
-placement or a new puzzle) and has each hint's own elimination folded
-into it once that hint reaches tier 3, mirroring exactly what the two
-already-trusted solvers above do.
-
-This test searches generated puzzles for a state where the very first
-fireable technique is elimination-only AND applying its elimination
-unlocks a *different* technique that doesn't fire on the raw candidates
--- the exact dependency chain the live report hit -- then drives the
-real showHint() through that first hint's 3 tiers (never placing a
-digit, exactly like the live report) and confirms the next Hint press
-moves to the unlocked technique instead of repeating the first one.
+This test finds a board where the only step is an elimination that
+unlocks a different technique, presses the real Hint through all three
+levels without making the elimination, and checks that the next press
+repeats the same step with the ask to cross it off. Then it fills in the
+pencil marks with Auto-Pencil, crosses off what the step names, and checks
+that the next press moves on to a different step that holds on the
+player's marks.
 """
 import sys
 
@@ -142,16 +128,39 @@ def main():
 
                         showHint();
                         const first = { r: hintTraceTarget.r, c: hintTraceTarget.c };
+                        const firstKey = currentHintState;
                         showHint();
-                        showHint(); // tier 3 -- fold-in happens here
+                        showHint(); // level 3: shown in full, but not made
 
-                        showHint(); // should move on now
-                        const afterTarget = { r: hintTraceTarget.r, c: hintTraceTarget.c };
+                        showHint(); // nothing new on the board: same step, asking to make it
+                        const againKey = currentHintState;
+                        const againRepeated = !!(lastShownHint && lastShownHint.repeated);
+                        const againText = document.getElementById('status').textContent;
 
+                        // The player does what it asks: fill in the marks,
+                        // then cross off what the step names.
+                        autoFillAllPencils();
+                        firstHint.eliminate.forEach(({ r, c, digits }) => {
+                            const cell = board.children[r * 9 + c];
+                            digits.forEach(n => cell._pencilDigits[n].classList.remove('active'));
+                        });
+                        showHint();
+                        const afterKey = currentHintState;
+                        const after = lastShownHint;
+                        const marks = [];
+                        for (let r = 0; r < 9; r++) {
+                            marks.push([]);
+                            for (let c = 0; c < 9; c++) marks[r].push(playerPencilMarksAt(r, c));
+                        }
+                        let holds = true;
+                        if (after && !after.eliminate && after.method === 'Naked Single') {
+                            holds = marks[after.r][after.c].length === 1;
+                        } else if (after && after.eliminate) {
+                            holds = after.eliminate.some(({ r, c, digits }) => digits.some(d => marks[r][c].includes(d)));
+                        }
                         return {
-                            firstMethod: firstHint.method,
-                            first, after: afterTarget,
-                            moved: afterTarget.r !== first.r || afterTarget.c !== first.c,
+                            firstMethod: firstHint.method, first, firstKey, againKey, againRepeated, againText,
+                            afterKey, afterMethod: after && after.method, holds,
                         };
                     }
                 }
@@ -161,21 +170,28 @@ def main():
 
         if result.get("error"):
             failures.append(result["error"])
-        elif not result["moved"]:
-            failures.append(
-                f"Hint kept repeating the same {result['firstMethod']} hint at {result['first']} "
-                f"even though a different technique should have been unlocked by its elimination"
-            )
+        else:
+            if result["againKey"] != result["firstKey"] or not result["againRepeated"]:
+                failures.append(
+                    f"After {result['firstMethod']} was shown but not made, Hint moved on to {result['againKey']} "
+                    f"instead of showing it again and asking for it to be made"
+                )
+            elif "pencil marks first" not in result["againText"]:
+                failures.append(f"The repeated step didn't ask the player to make it: {result['againText']!r}")
+            if result["afterKey"] == result["firstKey"]:
+                failures.append(f"After the player crossed off what {result['firstMethod']} named, Hint still repeated it")
+            if not result["holds"]:
+                failures.append(f"The next hint ({result['afterMethod']}) doesn't hold on the player's pencil marks")
 
         browser.close()
 
     if failures:
-        print("FAIL: Hint doesn't chain elimination-only techniques:")
+        print("FAIL: Hint doesn't handle a step that needs an elimination made first:")
         for f in failures:
             print("  -", f)
         sys.exit(1)
 
-    print("PASS: fully cycling an elimination-only hint unlocks the next technique instead of repeating forever")
+    print("PASS: Hint repeats an elimination until the player makes it, then moves on")
 
 
 if __name__ == "__main__":
