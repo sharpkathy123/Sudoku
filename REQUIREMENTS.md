@@ -9,7 +9,7 @@ It has two parts:
 - **Part 1: Requirements** states each requirement once, as a principle
   about the player's experience, not as a list of past bugs. Each one has
   what it means in practice, the tests that check it, and its status.
-- **Part 2: Change history** keeps the original numbered items 1–15, which
+- **Part 2: Change history** keeps the original numbered items 1–16, which
   record how each problem was found and fixed. Code comments that say
   "REQUIREMENTS.md item N" point there, so those numbers stay as they are.
 
@@ -192,9 +192,12 @@ generation finishes, and should come with a browser test.
 ## Hints
 
 The hint engine reasons from a candidate grid: for each empty cell, the
-digits that are still possible there. Hints use the player's own pencil
-marks for cells that have some, and the engine's own grid for cells that
-don't.
+digits that are still possible there. What the player can see is their own
+pencil marks in cells that have some, and the plain candidates (what
+Auto-Pencil would fill in) in cells that don't. Hints reason from that
+first. Only when nothing applies there do they use the engine's own grid,
+which also counts eliminations shown by earlier hints, and then they name
+those earlier steps.
 
 ### R9. Every hint is correct — ✅
 
@@ -205,7 +208,7 @@ don't.
   comes first.
 
 Tests: `testEveryHintIsCorrect` (new: plays one puzzle per level to the
-end with Hint alone, as three kinds of player, and checks every hint),
+end with Hint alone, as four kinds of player, and checks every hint),
 `testHintObjectsWellFormed`,
 `test_eliminations_never_contradict_solution.py`.
 
@@ -213,22 +216,31 @@ History: items 7, 8, 11, 12, 15.
 
 ### R10. Every hint can be followed from the board the player sees — ✅
 
-- A hint's reasoning holds in the player's own pencil marks. A Naked
-  Single really is the only mark left in that cell; a Hidden Single
-  really is the only spot for that digit in that row, column or box.
+A hint must be true and checkable from what the player can see.
+
+- A hint's reasoning holds on the board as the player sees it: their own
+  pencil marks where they have some, and the plain candidates where they
+  don't. A Naked Single really is the only candidate left in that cell; a
+  Hidden Single really is the only spot for that digit in that row,
+  column or box.
+- If a hint can only be seen once an earlier hint's elimination is
+  counted, it names that earlier step and the cell it ruled a digit out
+  of. It relies only on steps Hint has already shown.
+- The wording never says a candidate was crossed off unless the player
+  removed it.
+- Turning Auto-Pencil on never makes a correct hint vanish or become
+  false: the same first hint shows with marks filled in as without them.
 - When a cell's marks have lost its real answer, Hint first says so (a
   Pencil Mark Check) and doesn't reason from those marks.
-- Cells without marks use the engine's own grid, which keeps every
-  elimination the player has already been shown, also across later
-  placements.
 
 Tests: `testEveryHintFollowsWhatThePlayerSees` (new),
+`testHintsHoldOnWhatThePlayerCanSee`,
 `testHintsFollowThePlayersPencilMarks`, `testMissingPencilMarkIsPointedOut`,
 `testCorrectPlacementKeepsEliminations`,
 `test_naked_single_wording_matches_reasoning.py`,
 `test_hints_ignore_pencil_marks.py`.
 
-History: items 10, 14, 15.
+History: items 10, 14, 15, 16.
 
 ### R11. Hint always offers the easiest next step and never gets stuck — ✅
 
@@ -249,7 +261,7 @@ Tests: `testHintsGoEasiestFirstAndAlwaysFinish` (new),
 `test_hint_progresses_past_seen_hints.py`,
 `test_hint_chains_eliminations.py`.
 
-History: items 8, 10, 13, 14.
+History: items 8, 10, 13, 14, 16.
 
 ### R12. Every hint is taught in three levels that match the move — ⚠️
 
@@ -273,7 +285,7 @@ Known gap: level 2 is still generic textbook wording for the multi-cell
 techniques (Naked Pair or Triple, Pointing, Claiming, X-Wing, Unique
 Rectangle). See Part 2, item 10, "Still open: hint curriculum".
 
-History: items 7, 8, 10, 13.
+History: items 7, 8, 10, 13, 16.
 
 ## Platform
 
@@ -1709,7 +1721,8 @@ carried over), so a hint could rest on a step that isn't on the board.
    grid and a new "Pencil Mark Check" hint comes first: tier 1 says a mark
    is missing, tier 2 names the cell, tier 3 names the digit to add back.
 3. **Wording.** Hidden Single and Naked Single now say the candidates were
-   "crossed off" rather than citing "earlier hints"; Unique Rectangle no
+   "crossed off" rather than citing "earlier hints" (since changed to
+   "ruled out" by item 16); Unique Rectangle no
    longer claims the leftover candidate is the answer when two or more are
    left; Direct Reveal no longer blames incomplete pencil marks (they're
    now caught by the Pencil Mark Check).
@@ -1730,3 +1743,55 @@ sometimes lose an answer; eliminations applied only half the time), about
 elimination already made, every Hidden/Naked Single true in the marks the
 player sees, every Pencil Mark Check pointing at a real missing answer, and
 every puzzle finished (Direct Reveal only on Expert, as designed).
+
+## 16. Hints must hold on what the player can see, with or without marks — ✅ Fixed
+
+**Reported live (pull request 16 preview):** with no pencil marks on the
+board, Hint said *"In Box 7, 3 is still a candidate only in Row 9, Column
+2; it has been crossed off every other open cell there."* The player had
+crossed nothing off. After Auto-Pencil, Box 7 showed 3 in Row 7, Column 2
+and in Row 9, Column 2, so the claim looked false. The answer itself was
+right: 3 does belong in Row 9, Column 2.
+
+**Root cause:** for a cell without marks, item 15 reasoned from the
+engine's own grid, which keeps every elimination Hint has already shown
+(item 10). An earlier hint had ruled out 3 in Row 7, Column 2. The player
+couldn't see that anywhere on the board, yet the Hidden Single leaned on
+it, even though several plain singles were available. The wording also
+claimed marks had been "crossed off" when the player had none.
+
+**Fix:**
+
+1. **What the player can see comes first.** `buildHintCandidates()` also
+   returns `visibleGrid`: the player's marks where they have some, and the
+   plain candidates (what Auto-Pencil would fill in) where they don't.
+   `selectHint()` looks for the easiest new step there first. An
+   elimination only counts as new if it removes something the engine
+   hasn't already ruled out, so a player without marks isn't walked back
+   through steps they've already been shown.
+2. **Name the earlier step a hint builds on.** Only when nothing new holds
+   on `visibleGrid` does Hint use the engine's grid, and then
+   `citeEarlierSteps()` works out which earlier eliminations the hint needs
+   and adds them to its text, for example *"This builds on an earlier hint:
+   the X-Wing that ruled out 3 in Row 7, Column 2."* The eliminations shown
+   in full are kept in `shownEliminations` for this.
+3. **No claims about marks the player didn't make.** Hidden Single and
+   Naked Single now say a candidate is "ruled out", not "crossed off".
+4. **Auto-Pencil doesn't change a hint.** Auto-Pencil fills in exactly the
+   plain candidates, so a hint that holds on `visibleGrid` gives the same
+   answer before and after it. A hint that cited an earlier step is
+   replaced by that step itself, since the marks now show the candidate it
+   removes.
+
+**Verification:** in-page suite 18/18, including
+`testHintsHoldOnWhatThePlayerCanSee` (the report's board: no marks, the
+first hint is a plain single, not the Box 7 one; Auto-Pencil gives the same
+first hint; the Box 7 single comes later and names the earlier step; and
+with Auto-Pencil marks it never comes until that step is made). It fails if
+Hint goes back to the engine's grid first. Headless play-throughs of 48
+puzzles per player style (marks kept up to date; no marks; marks on only
+half the cells; marks that sometimes lose an answer), about 2,650 hints
+each: no wrong placement, no elimination of a true answer, no elimination
+already made, every single true on the visible board plus any earlier step
+it names, every named elimination found again from those, and every puzzle
+finished.
