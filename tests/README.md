@@ -205,15 +205,15 @@ test fails.
   on the board, Hint asks for a step to be made once nothing new is
   left, and the status never talks about earlier hints.
 
-- **`test_only_correct_digits_land.py`** (requirement R4) — a wrong
+- **`test_only_correct_digits_land.py`** (requirement R2) — a wrong
   digit typed into an empty cell, or any digit typed into a given cell,
   leaves the cell unchanged; the correct digit lands.
-- **`test_placement_updates_pencil_marks.py`** (requirement R5) — after
+- **`test_placement_updates_pencil_marks.py`** (requirement R2) — after
   Auto-Pencil, pressing Hint through all three levels changes no marks;
   placing a correct digit clears that cell's marks and removes the digit
   from its row, column and box and nowhere else; with Guard Pencil on, a
   clashing mark is refused.
-- **`test_resume_restores_board_exactly.py`** (requirement R6) — after
+- **`test_resume_restores_board_exactly.py`** (requirement R3) — after
   placing a digit, adding a pencil mark and turning Guard Pencil off, a
   reload brings back the same puzzle, answer key, digits, marks,
   difficulty and Guard Pencil setting.

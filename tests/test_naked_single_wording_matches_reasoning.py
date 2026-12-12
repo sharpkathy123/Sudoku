@@ -8,7 +8,7 @@ digits there, because they weren't placed anywhere; they had only been
 crossed off as candidates.
 
 Hints reason from the player's own pencil marks where a cell has some
-(REQUIREMENTS.md R10), so a cell can be down to one candidate two ways:
+(REQUIREMENTS.md R4), so a cell can be down to one candidate two ways:
 every other digit really is placed in its row, column or box, or some of
 them were crossed off in the marks. findNakedSingle checks with isSafe()
 against the placed digits which case it is, and only says "already

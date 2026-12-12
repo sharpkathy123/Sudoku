@@ -5,7 +5,7 @@ Reported live on a Hard puzzle: the player tapped Hint over and over
 without making any pencil marks, and got "Naked Single: This builds on an
 earlier hint" for Row 2, Column 6, whose plain candidates were still 1
 and 2. Hint had counted steps it had only shown as if the player had made
-them. REQUIREMENTS.md R10: showing a step isn't making it, so every hint
+them. REQUIREMENTS.md R4: showing a step isn't making it, so every hint
 must hold on the board the player sees, and once every step on the board
 has been shown, Hint asks the player to make an elimination rather than
 acting as if they had.

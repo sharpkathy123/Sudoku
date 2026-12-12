@@ -9,7 +9,7 @@ elimination Hint had shown and reasoned from that hidden grid. That let
 Hint move on, but it also let it give hints that only held if the player
 had made steps they never made (reported live: a Naked Single in a cell
 whose plain candidates were still 1 and 2, after the player had only
-tapped Hint). REQUIREMENTS.md R10 and R11 now say: showing a step isn't
+tapped Hint). REQUIREMENTS.md R4 and R5 now say: showing a step isn't
 making it, and if the next step needs an elimination the player hasn't
 made, Hint shows that elimination again and asks them to cross it off.
 

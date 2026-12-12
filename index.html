@@ -786,7 +786,7 @@ function hintSeenKey(hint) {
 }
 
 // The candidates Hint reasons from: exactly what the player can check on
-// the board (REQUIREMENTS.md R10). A cell with pencil marks uses those marks
+// the board (REQUIREMENTS.md R4). A cell with pencil marks uses those marks
 // (minus any digit already placed in its row, column or box); a cell
 // without marks uses the plain candidates, which is what Auto-Pencil would
 // fill in. Nothing else: an elimination Hint has only *shown* is not one the
@@ -823,7 +823,7 @@ function hintRemovesSomething(hint, candGrid) {
 
 // The same elimination again, once every step on the board has been shown
 // in full: the next step needs it made on the board, so Hint says so
-// instead of acting as if it were made (REQUIREMENTS.md R10, R11).
+// instead of acting as if it were made (REQUIREMENTS.md R4, R5).
 function askToMakeElimination(hint) {
     const where = hint.eliminate.map(({ r, c, digits }) => `${digits.join(" and ")} from Row ${r + 1}, Column ${c + 1}`).join("; ");
     const how = `To make it, cross off ${where} in your pencil marks (Auto-Pencil can fill the marks in first), then press Hint again.`;
@@ -836,7 +836,7 @@ function askToMakeElimination(hint) {
     };
 }
 
-// Picks the hint that Hint shows next (REQUIREMENTS.md R9-R11). Kept free of
+// Picks the hint that Hint shows next (REQUIREMENTS.md R4-R5). Kept free of
 // the DOM so the tests check the same choice the button makes. candGrid is
 // what the player can see (buildHintCandidates()).
 //   1. A Pencil Mark Check first, if a cell's marks have lost its answer
@@ -2742,11 +2742,11 @@ function showHint() {
     const currentGrid = getCurrentGrid();
     // Hints reason only from what the player can see: their own pencil
     // marks where a cell has some, the plain candidates where it doesn't
-    // (see buildHintCandidates() and REQUIREMENTS.md R10). A marked cell
+    // (see buildHintCandidates() and REQUIREMENTS.md R4). A marked cell
     // that has lost its real answer gets a Pencil Mark Check first.
     const { candGrid, missingMark } = buildHintCandidates(currentGrid, playerPencilMarksAt, solution);
 
-    // Which hint comes next: see selectHint() and REQUIREMENTS.md R9-R12.
+    // Which hint comes next: see selectHint() and REQUIREMENTS.md R4-R6.
     const hint = selectHint(currentGrid, candGrid, missingMark, solution, seenHintKeys);
     lastShownHint = hint;
 
@@ -2804,7 +2804,7 @@ function showHint() {
         // Showing an elimination doesn't make it: nothing is folded into
         // any hidden candidate grid. The next press reasons from the board
         // as it stands, so a step that needs this elimination shows up only
-        // once the player crosses it off (REQUIREMENTS.md R10).
+        // once the player crosses it off (REQUIREMENTS.md R4).
     }
 
     if (currentHintLevel === 1) {
@@ -3471,7 +3471,7 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
     // Does a hint hold on the given candidates? Returns what's wrong, or
     // null. A placement must be a real single there; an elimination must
     // remove a digit that's still there. Showing a hint never changes the
-    // candidates (REQUIREMENTS.md R10), so the caller passes what the
+    // candidates (REQUIREMENTS.md R4), so the caller passes what the
     // player's board shows.
     function hintProblemOnBoard(h, grid, cand) {
         if (!h || h.markCheck || h.method === "Direct Reveal") return null;
@@ -3494,7 +3494,7 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
     }
 
     // ---- Shared play-throughs for the hint requirements (REQUIREMENTS.md
-    // R9-R12). Plays one puzzle per difficulty to the end, pressing Hint
+    // R4-R6). Plays one puzzle per difficulty to the end, pressing Hint
     // and doing what it says, as four kinds of player, using the same
     // buildHintCandidates() + selectHint() the Hint button uses:
     //   keepsMarks: fills in every pencil mark and makes every step Hint shows;
@@ -3503,15 +3503,16 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
     //   partMarks:  keeps marks in the top three rows only;
     //   sloppy:     like keepsMarks, but now and then crosses off a cell's
     //               real answer by mistake.
-    // Every press is checked against R9-R12 and any problem is filed under
-    // the requirement it breaks. The four hint tests below share one run.
+    // Every press is checked against R4-R6 and any problem is filed by kind
+    // (correct, followable, easiest, wording). The four hint tests below
+    // share one run.
     let hintPlaythroughReport = null;
     function playThroughWithHints() {
         if (!hintPlaythroughReport) hintPlaythroughReport = runHintPlaythroughs();
         return hintPlaythroughReport;
     }
     async function runHintPlaythroughs() {
-        const problems = { R9: [], R10: [], R11: [], R12: [] };
+        const problems = { correct: [], followable: [], easiest: [], wording: [] };
         const note = (req, msg) => { if (problems[req].length < 10) problems[req].push(msg); };
         const peersOf = (r, c) => {
             const out = [];
@@ -3546,39 +3547,39 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                     const { candGrid, missingMark } = buildHintCandidates(grid, (r, c) => marks[r][c], sol);
                     const hint = selectHint(grid, candGrid, missingMark, sol, seen);
                     presses++;
-                    if (!hint) { note("R11", `${diff}/${player}: no hint on an unfinished board`); break; }
+                    if (!hint) { note("easiest", `${diff}/${player}: no hint on an unfinished board`); break; }
                     const where = `${diff}/${player} ${hint.method} at ${cellName(hint.r, hint.c)}`;
 
-                    // R9: what Hint reasons from still holds every real answer.
+                    // R4: what Hint reasons from still holds every real answer.
                     for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
-                        if (!grid[r][c] && !candGrid[r][c].includes(sol[r][c])) note("R9", `${where}: reasoned from a grid missing the answer at ${cellName(r, c)}`);
+                        if (!grid[r][c] && !candGrid[r][c].includes(sol[r][c])) note("correct", `${where}: reasoned from a grid missing the answer at ${cellName(r, c)}`);
                     }
-                    // R10: a hint holds on the player's own board, never on steps
+                    // R4: a hint holds on the player's own board, never on steps
                     // it only showed, and says something is crossed off only when
                     // it is asking the player to do it (or pointing out a lost mark).
                     const problem = hintProblemOnBoard(hint, grid, candGrid);
-                    if (problem) note("R10", `${where}: ${problem}`);
-                    if (!hint.markCheck && !hint.repeated && ["tier1", "tier2", "tier3"].some(f => /crossed off/i.test(hint[f] || ""))) note("R10", `${where}: says something was crossed off`);
-                    // R12: every hint has all three levels and points at its own cell.
+                    if (problem) note("followable", `${where}: ${problem}`);
+                    if (!hint.markCheck && !hint.repeated && ["tier1", "tier2", "tier3"].some(f => /crossed off/i.test(hint[f] || ""))) note("followable", `${where}: says something was crossed off`);
+                    // R6: every hint has all three levels and points at its own cell.
                     for (const f of ["tier1", "tier2", "tier3"]) {
-                        if (typeof hint[f] !== "string" || hint[f].length < 5) note("R12", `${where}: missing ${f}`);
+                        if (typeof hint[f] !== "string" || hint[f].length < 5) note("wording", `${where}: missing ${f}`);
                     }
-                    if (hint.highlightCells && !hint.highlightCells.some(p => p.r === hint.r && p.c === hint.c)) note("R12", `${where}: highlight misses its own cell`);
-                    if (hint.unitCells && !hint.unitCells.some(p => p.r === hint.r && p.c === hint.c)) note("R12", `${where}: shaded unit misses its own cell`);
+                    if (hint.highlightCells && !hint.highlightCells.some(p => p.r === hint.r && p.c === hint.c)) note("wording", `${where}: highlight misses its own cell`);
+                    if (hint.unitCells && !hint.unitCells.some(p => p.r === hint.r && p.c === hint.c)) note("wording", `${where}: shaded unit misses its own cell`);
 
                     if (hint.markCheck) {
                         markChecks++;
-                        // R9/R10: a Pencil Mark Check is only for marks that really lost the answer.
-                        if (hint.val !== sol[hint.r][hint.c]) note("R9", `${where}: check names the wrong digit`);
-                        if (!marks[hint.r][hint.c].length || marks[hint.r][hint.c].includes(sol[hint.r][hint.c])) note("R10", `${where}: check fired on marks that still hold the answer`);
+                        // R4: a Pencil Mark Check is only for marks that really lost the answer.
+                        if (hint.val !== sol[hint.r][hint.c]) note("correct", `${where}: check names the wrong digit`);
+                        if (!marks[hint.r][hint.c].length || marks[hint.r][hint.c].includes(sol[hint.r][hint.c])) note("followable", `${where}: check fired on marks that still hold the answer`);
                         seen.add(hintSeenKey(hint));
                         marks[hint.r][hint.c] = [...marks[hint.r][hint.c], hint.val].sort((a, b) => a - b);
                         continue;
                     }
-                    // R10: marks that lost an answer are pointed out before anything else.
-                    if (missingMark && !seen.has(hintSeenKey(pencilMarkCheckHint(missingMark)))) note("R10", `${where}: shown while a cell's marks had lost its answer`);
+                    // R4: marks that lost an answer are pointed out before anything else.
+                    if (missingMark && !seen.has(hintSeenKey(pencilMarkCheckHint(missingMark)))) note("followable", `${where}: shown while a cell's marks had lost its answer`);
 
-                    // R11: Direct Reveal only when no technique applies; a step is
+                    // R5: Direct Reveal only when no technique applies; a step is
                     // repeated only once every step on the board has been shown;
                     // otherwise the easiest step not shown yet.
                     const removes = h => !h.eliminate || h.eliminate.some(({ r, c, digits: ds }) => ds.some(x => candGrid[r][c].includes(x)));
@@ -3586,21 +3587,21 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                         .map(({ tier, fn }) => ({ tier, h: fn(grid, candGrid, sol, seen) }))
                         .filter(x => x.h && !seen.has(hintSeenKey(x.h)) && removes(x.h));
                     if (hint.method === "Direct Reveal") {
-                        if (HINT_CASCADE.some(({ fn }) => { const h = fn(grid, candGrid, sol); return h && removes(h); })) note("R11", `${where}: revealed although a technique applied`);
+                        if (HINT_CASCADE.some(({ fn }) => { const h = fn(grid, candGrid, sol); return h && removes(h); })) note("easiest", `${where}: revealed although a technique applied`);
                     } else if (hint.repeated) {
                         repeats++;
-                        if (fireable.length) note("R11", `${where}: repeated a step while a new one (${fireable[0].h.method}) was open`);
-                        if (!hint.eliminate) note("R11", `${where}: repeated a placement`);
+                        if (fireable.length) note("easiest", `${where}: repeated a step while a new one (${fireable[0].h.method}) was open`);
+                        if (!hint.eliminate) note("easiest", `${where}: repeated a placement`);
                     } else if (fireable.length && HINT_TIER_RANK[hint.tier] > Math.min(...fireable.map(x => HINT_TIER_RANK[x.tier]))) {
-                        note("R11", `${where}: a ${hint.tier} step was offered while an easier one was open`);
+                        note("easiest", `${where}: a ${hint.tier} step was offered while an easier one was open`);
                     }
 
                     if (!hint.eliminate) {
-                        if (hint.val !== sol[hint.r][hint.c]) note("R9", `${where}: places ${hint.val}, answer is ${sol[hint.r][hint.c]}`);
-                        // R12: the final level names the digit and the cell; the first
+                        if (hint.val !== sol[hint.r][hint.c]) note("correct", `${where}: places ${hint.val}, answer is ${sol[hint.r][hint.c]}`);
+                        // R6: the final level names the digit and the cell; the first
                         // level of a scanning hint doesn't give the cell away.
-                        if (!hint.tier3.includes(String(hint.val)) || !hint.tier3.includes(cellName(hint.r, hint.c))) note("R12", `${where}: last level doesn't name the digit and cell`);
-                        if (hint.method !== "Direct Reveal" && /Row \d+, Column \d+/.test(hint.tier1)) note("R12", `${where}: first level gives the cell away`);
+                        if (!hint.tier3.includes(String(hint.val)) || !hint.tier3.includes(cellName(hint.r, hint.c))) note("wording", `${where}: last level doesn't name the digit and cell`);
+                        if (hint.method !== "Direct Reveal" && /Row \d+, Column \d+/.test(hint.tier1)) note("wording", `${where}: first level gives the cell away`);
                         const v = sol[hint.r][hint.c];
                         grid[hint.r][hint.c] = v;
                         marks[hint.r][hint.c] = [];
@@ -3608,11 +3609,11 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                         seen.clear();
                     } else {
                         const digits = hint.eliminate.flatMap(e => e.digits);
-                        if (!digits.some(x => hint.tier3.includes(String(x)))) note("R12", `${where}: last level doesn't name the digit to remove`);
+                        if (!digits.some(x => hint.tier3.includes(String(x)))) note("wording", `${where}: last level doesn't name the digit to remove`);
                         for (const { r, c, digits: ds } of hint.eliminate) {
-                            if (ds.includes(sol[r][c])) note("R9", `${where}: removes the answer ${sol[r][c]} from ${cellName(r, c)}`);
+                            if (ds.includes(sol[r][c])) note("correct", `${where}: removes the answer ${sol[r][c]} from ${cellName(r, c)}`);
                         }
-                        if (!removes(hint)) note("R11", `${where}: asks only for removals already made`);
+                        if (!removes(hint)) note("easiest", `${where}: asks only for removals already made`);
                         seen.add(hintSeenKey(hint));
                         // The player does what Hint says. Without marks they only
                         // cross something off when Hint asks them to; to do that
@@ -3627,9 +3628,9 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                         }
                     }
                 }
-                if (!isGridFull(grid)) note("R11", `${diff}/${player}: puzzle not finished after ${steps} presses`);
+                if (!isGridFull(grid)) note("easiest", `${diff}/${player}: puzzle not finished after ${steps} presses`);
                 else for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
-                    if (grid[r][c] !== sol[r][c]) { note("R9", `${diff}/${player}: finished board differs from the answer`); r = 9; break; }
+                    if (grid[r][c] !== sol[r][c]) { note("correct", `${diff}/${player}: finished board differs from the answer`); r = 9; break; }
                 }
             }
         }
@@ -3861,7 +3862,7 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                 `Expected 1 in Row 8, Column 5 next, got ${next && next.method}`);
         },
 
-        // REQUIREMENTS.md R10 (items 16 and 17): the Box 7 board from the
+        // REQUIREMENTS.md R4 (items 16 and 17): the Box 7 board from the
         // live report. With no pencil marks, the plain candidates still allow
         // 3 in Row 7, Column 2 and Row 9, Column 2, so Hint must never say 3
         // goes in Row 9, Column 2 until the player crosses 3 off Row 7,
@@ -3903,7 +3904,7 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                 "After 3 was crossed off Row 7, Column 2, Hint never got to 3 in Row 9, Column 2");
         },
 
-        // REQUIREMENTS.md R10 (item 17): a player who uses no pencil marks
+        // REQUIREMENTS.md R4 (item 17): a player who uses no pencil marks
         // and only keeps pressing Hint, as in the live report (a Naked Single
         // "built on an earlier hint" in a cell whose plain candidates were
         // still 1 and 2). Showing a step is not making it, so every hint
@@ -4075,7 +4076,7 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
             }
         },
 
-        // R2: puzzles don't repeat the same answer grid.
+        // R1: puzzles don't repeat the same answer grid.
         async testAnswerKeysVary() {
             const keys = new Set();
             for (let i = 0; i < 5; i++) {
@@ -4085,7 +4086,7 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
             assert(keys.size === 5, `Only ${keys.size} different answer grids in 5 new puzzles`);
         },
 
-        // R3 and R11: hints and the difficulty rater use one technique list,
+        // R1 and R5: hints and the difficulty rater use one technique list,
         // ordered easiest first, so a puzzle's label and its hints agree.
         testOneTechniqueListOrderedEasiestFirst() {
             const ranks = HINT_CASCADE.map(({ tier }) => HINT_TIER_RANK[tier]);
@@ -4096,7 +4097,7 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
             assert(/HINT_CASCADE/.test(selectHint.toString()), "selectHint doesn't use HINT_CASCADE");
         },
 
-        // R6: a damaged save is never resumed.
+        // R3: a damaged save is never resumed.
         testDamagedSavesAreRejected() {
             const good = { puzzle: [[5, 0, 0, 0, 0, 0, 0, 0, 0], ...Array.from({ length: 8 }, () => Array(9).fill(0))],
                 solution: Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => ((r * 3 + Math.floor(r / 3) + c) % 9) + 1)),
@@ -4108,39 +4109,39 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
             assert(!isValidSavedPuzzleState({ ...good, cells: undefined }), "A save with no cells was accepted");
         },
 
-        // R9: every hint is correct: it never places a wrong digit, never
+        // R4: every hint is correct: it never places a wrong digit, never
         // removes a real answer, and only reasons from a grid that still
         // holds every real answer.
         async testEveryHintIsCorrect() {
             const { problems, presses } = await playThroughWithHints();
             assert(presses > 100, `Only ${presses} hints were checked`);
-            assert(problems.R9.length === 0, `${problems.R9.length}+ problem(s): ${problems.R9.slice(0, 3).join("; ")}`);
+            assert(problems.correct.length === 0, `${problems.correct.length}+ problem(s): ${problems.correct.slice(0, 3).join("; ")}`);
         },
 
-        // R10: every hint can be followed from the board the player sees,
+        // R4: every hint can be followed from the board the player sees,
         // and marks that have lost a cell's answer are pointed out first.
         async testEveryHintFollowsWhatThePlayerSees() {
             const { problems, markChecks } = await playThroughWithHints();
             assert(markChecks > 0, "The play-throughs never lost an answer from the marks, so Pencil Mark Checks went untested");
-            assert(problems.R10.length === 0, `${problems.R10.length}+ problem(s): ${problems.R10.slice(0, 3).join("; ")}`);
+            assert(problems.followable.length === 0, `${problems.followable.length}+ problem(s): ${problems.followable.slice(0, 3).join("; ")}`);
         },
 
-        // R11: easiest step first, never a step already made, a step shown
+        // R5: easiest step first, never a step already made, a step shown
         // again only once nothing new is left, Direct Reveal only when
         // nothing else applies, and doing what Hint says finishes every
         // puzzle.
         async testHintsGoEasiestFirstAndAlwaysFinish() {
             const { problems, repeats } = await playThroughWithHints();
             assert(repeats > 0, "No play-through ever needed a step shown again, so that path went untested");
-            assert(problems.R11.length === 0, `${problems.R11.length}+ problem(s): ${problems.R11.slice(0, 3).join("; ")}`);
+            assert(problems.easiest.length === 0, `${problems.easiest.length}+ problem(s): ${problems.easiest.slice(0, 3).join("; ")}`);
         },
 
-        // R12: three levels on every hint, the last one naming the move, the
+        // R6: three levels on every hint, the last one naming the move, the
         // first one not giving the cell away, and highlights that include
         // the hint's own cell.
         async testHintWordingMatchesTheMove() {
             const { problems } = await playThroughWithHints();
-            assert(problems.R12.length === 0, `${problems.R12.length}+ problem(s): ${problems.R12.slice(0, 3).join("; ")}`);
+            assert(problems.wording.length === 0, `${problems.wording.length}+ problem(s): ${problems.wording.slice(0, 3).join("; ")}`);
         }
     };
 
