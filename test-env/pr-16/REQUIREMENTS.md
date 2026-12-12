@@ -1365,7 +1365,8 @@ carried over), so a hint could rest on a step that isn't on the board.
    grid and a new "Pencil Mark Check" hint comes first: tier 1 says a mark
    is missing, tier 2 names the cell, tier 3 names the digit to add back.
 3. **Wording.** Hidden Single and Naked Single now say the candidates were
-   "crossed off" rather than citing "earlier hints"; Unique Rectangle no
+   "crossed off" rather than citing "earlier hints" (since changed to
+   "ruled out" by item 16); Unique Rectangle no
    longer claims the leftover candidate is the answer when two or more are
    left; Direct Reveal no longer blames incomplete pencil marks (they're
    now caught by the Pencil Mark Check).
@@ -1386,3 +1387,55 @@ sometimes lose an answer; eliminations applied only half the time), about
 elimination already made, every Hidden/Naked Single true in the marks the
 player sees, every Pencil Mark Check pointing at a real missing answer, and
 every puzzle finished (Direct Reveal only on Expert, as designed).
+
+## 16. Hints must hold on what the player can see, with or without marks — ✅ Fixed
+
+**Reported live (pull request 16 preview):** with no pencil marks on the
+board, Hint said *"In Box 7, 3 is still a candidate only in Row 9, Column
+2; it has been crossed off every other open cell there."* The player had
+crossed nothing off. After Auto-Pencil, Box 7 showed 3 in Row 7, Column 2
+and in Row 9, Column 2, so the claim looked false. The answer itself was
+right: 3 does belong in Row 9, Column 2.
+
+**Root cause:** for a cell without marks, item 15 reasoned from the
+engine's own grid, which keeps every elimination Hint has already shown
+(item 10). An earlier hint had ruled out 3 in Row 7, Column 2. The player
+couldn't see that anywhere on the board, yet the Hidden Single leaned on
+it, even though several plain singles were available. The wording also
+claimed marks had been "crossed off" when the player had none.
+
+**Fix:**
+
+1. **What the player can see comes first.** `buildHintCandidates()` also
+   returns `visibleGrid`: the player's marks where they have some, and the
+   plain candidates (what Auto-Pencil would fill in) where they don't.
+   `selectHint()` looks for the easiest new step there first. An
+   elimination only counts as new if it removes something the engine
+   hasn't already ruled out, so a player without marks isn't walked back
+   through steps they've already been shown.
+2. **Name the earlier step a hint builds on.** Only when nothing new holds
+   on `visibleGrid` does Hint use the engine's grid, and then
+   `citeEarlierSteps()` works out which earlier eliminations the hint needs
+   and adds them to its text, for example *"This builds on an earlier hint:
+   the X-Wing that ruled out 3 in Row 7, Column 2."* The eliminations shown
+   in full are kept in `shownEliminations` for this.
+3. **No claims about marks the player didn't make.** Hidden Single and
+   Naked Single now say a candidate is "ruled out", not "crossed off".
+4. **Auto-Pencil doesn't change a hint.** Auto-Pencil fills in exactly the
+   plain candidates, so a hint that holds on `visibleGrid` gives the same
+   answer before and after it. A hint that cited an earlier step is
+   replaced by that step itself, since the marks now show the candidate it
+   removes.
+
+**Verification:** in-page suite 18/18, including
+`testHintsHoldOnWhatThePlayerCanSee` (the report's board: no marks, the
+first hint is a plain single, not the Box 7 one; Auto-Pencil gives the same
+first hint; the Box 7 single comes later and names the earlier step; and
+with Auto-Pencil marks it never comes until that step is made). It fails if
+Hint goes back to the engine's grid first. Headless play-throughs of 48
+puzzles per player style (marks kept up to date; no marks; marks on only
+half the cells; marks that sometimes lose an answer), about 2,650 hints
+each: no wrong placement, no elimination of a true answer, no elimination
+already made, every single true on the visible board plus any earlier step
+it names, every named elimination found again from those, and every puzzle
+finished.
