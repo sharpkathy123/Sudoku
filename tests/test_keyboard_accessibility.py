@@ -13,7 +13,7 @@ play at all. This checks:
 - Number tiles are focusable, have role="button", and an aria-label.
 - #status is an ARIA live region, so hint/status text is announced.
 - Pencil Mode / Guard Pencil toggles expose aria-pressed, kept in sync.
-- The win overlay is aria-hidden until an actual win.
+- The win panel stays hidden until an actual win.
 - The page has exactly one <h1> (was an un-preceded <h2>) inside a <main>
   landmark.
 """
@@ -41,8 +41,12 @@ def main():
         # Landmarks/headings.
         if not page.evaluate("() => !!document.querySelector('h1')"):
             failures.append("No <h1> found")
-        if page.evaluate("() => !!document.querySelector('h2')"):
-            failures.append("An <h2> still exists (should be the page's h1 now)")
+        if page.evaluate("() => document.querySelectorAll('h1').length") != 1:
+            failures.append("The page doesn't have exactly one <h1>")
+        # The page's own title is the h1; an h2 may only head a section
+        # inside a dialog (How to Play), under that h1.
+        if page.evaluate("() => [...document.querySelectorAll('h2')].some(h => !h.closest('dialog'))"):
+            failures.append("An <h2> outside a dialog still exists (the page's title should be its h1)")
         if not page.evaluate("() => !!document.querySelector('main')"):
             failures.append("No <main> landmark found")
 

@@ -218,6 +218,33 @@ test fails.
   reload brings back the same puzzle, answer key, digits, marks,
   difficulty and Guard Pencil setting.
 
+- **`test_no_input_while_generating.py`** (requirement R3) — holds puzzle
+  making open, then taps cells and the number pad, types digits, arrows
+  and shortcuts, taps New Game again and changes the level: the old board
+  never changes, only the newest puzzle is shown, and the board unlocks
+  only then. Also checks New Game, Restart, Clear Pencil Marks and the
+  level menu ask only when progress would be lost, and that saying no
+  changes nothing.
+- **`test_screen_reader_state.py`** (requirement R8) — Pencil Mode and
+  Guard Pencil report their real state, also after resuming with Guard
+  Pencil off; number tiles say whether they enter a digit or a mark;
+  cells announce their digit, pencil marks and selection; the board reads
+  as nine rows.
+- **`test_targets_and_contrast.py`** (requirement R8) — at three screen
+  sizes every button, menu, number tile and cell is at least 24 by 24
+  pixels, and text meets 4.5:1 contrast (3:1 when large) on every
+  background it can sit on, highlights included.
+- **`test_win_is_calm.py`** (requirement R9) — plays a puzzle to the win
+  at two phone sizes, with and without reduced motion: nothing is laid
+  over the page, every control is still the top element at its centre,
+  the status says the puzzle is complete, Play Another Puzzle is a
+  keyboard-reachable button that starts a new puzzle without asking, and
+  the glow doesn't animate under reduced motion.
+- **`test_how_to_play.py`** (requirements R6 and R8) — How to Play opens
+  by tap and by "?", moves focus in, blocks shortcuts to the board behind
+  it, closes with Escape or Close and returns focus, fits a 320-pixel
+  screen, meets contrast, and its glossary lists every technique name.
+
 ## Adding a new one
 
 Start from the requirement in `REQUIREMENTS.md` that the problem breaks,
