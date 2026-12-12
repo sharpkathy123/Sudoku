@@ -82,7 +82,7 @@ def main():
             failures.append("getCandidatesGrid() (the DOM-reading, pencil-mark-trusting function) still exists")
         if not result["called"]:
             failures.append("showHint() did not call getCandidatesGridPure() -- it may be reading DOM pencil marks again")
-        if "Tier 1" not in result["statusText"]:
+        if "Hint 1 of 3" not in result["statusText"]:
             failures.append(f"showHint() did not produce a normal hint despite garbage pencil marks: {result['statusText']!r}")
 
         browser.close()

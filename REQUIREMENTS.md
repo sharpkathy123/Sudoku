@@ -9,7 +9,7 @@ It has two parts:
 - **Part 1: Requirements** states each requirement once, as a principle
   about the player's experience, not as a list of past bugs. Each one has
   what it means in practice, the tests that check it, and its status.
-- **Part 2: Change history** keeps the original numbered items 1–16, which
+- **Part 2: Change history** keeps the original numbered items 1–17, which
   record how each problem was found and fixed. Code comments that say
   "REQUIREMENTS.md item N" point there, so those numbers stay as they are.
 
@@ -194,10 +194,9 @@ generation finishes, and should come with a browser test.
 The hint engine reasons from a candidate grid: for each empty cell, the
 digits that are still possible there. What the player can see is their own
 pencil marks in cells that have some, and the plain candidates (what
-Auto-Pencil would fill in) in cells that don't. Hints reason from that
-first. Only when nothing applies there do they use the engine's own grid,
-which also counts eliminations shown by earlier hints, and then they name
-those earlier steps.
+Auto-Pencil would fill in) in cells that don't. Hints reason only from
+that. Showing a step is not making it: an elimination counts only once
+it's gone from the player's own marks.
 
 ### R9. Every hint is correct — ✅
 
@@ -208,7 +207,8 @@ those earlier steps.
   comes first.
 
 Tests: `testEveryHintIsCorrect` (new: plays one puzzle per level to the
-end with Hint alone, as four kinds of player, and checks every hint),
+end by doing what Hint says, as four kinds of player, and checks every
+hint),
 `testHintObjectsWellFormed`,
 `test_eliminations_never_contradict_solution.py`.
 
@@ -223,24 +223,29 @@ A hint must be true and checkable from what the player can see.
   don't. A Naked Single really is the only candidate left in that cell; a
   Hidden Single really is the only spot for that digit in that row,
   column or box.
-- If a hint can only be seen once an earlier hint's elimination is
-  counted, it names that earlier step and the cell it ruled a digit out
-  of. It relies only on steps Hint has already shown.
+- Showing a step is not making it. Hint never counts an elimination as
+  made until it's gone from the player's own pencil marks, however many
+  times it has been shown. A player who only keeps tapping Hint never
+  gets a hint that leans on a step they didn't take.
+- If the next step needs an elimination the player hasn't made, Hint
+  shows that elimination again and asks them to cross it off, instead of
+  skipping ahead.
 - The wording never says a candidate was crossed off unless the player
-  removed it.
+  removed it, and never refers to "an earlier hint". The status says
+  which of the three levels is showing ("Hint 1 of 3").
 - Turning Auto-Pencil on never makes a correct hint vanish or become
   false: the same first hint shows with marks filled in as without them.
 - When a cell's marks have lost its real answer, Hint first says so (a
   Pencil Mark Check) and doesn't reason from those marks.
 
 Tests: `testEveryHintFollowsWhatThePlayerSees` (new),
-`testHintsHoldOnWhatThePlayerCanSee`,
+`testHintsHoldOnWhatThePlayerCanSee`, `testShownStepsAreNotTreatedAsMade`,
 `testHintsFollowThePlayersPencilMarks`, `testMissingPencilMarkIsPointedOut`,
-`testCorrectPlacementKeepsEliminations`,
+`test_hints_hold_without_marks.py`,
 `test_naked_single_wording_matches_reasoning.py`,
 `test_hints_ignore_pencil_marks.py`.
 
-History: items 10, 14, 15, 16.
+History: items 10, 14, 15, 16, 17.
 
 ### R11. Hint always offers the easiest next step and never gets stuck — ✅
 
@@ -248,12 +253,14 @@ History: items 10, 14, 15, 16.
   as the difficulty rater, ordered easiest first.
 - After a step has been shown in full, the next press moves on to the next
   easiest step, such as another single, instead of repeating it or jumping
-  to a harder technique.
+  to a harder technique. A step is shown again only when every step on
+  the board has been shown and the next one needs it made (R10).
 - Hint never asks for a step the player has already made, such as
   crossing off a mark that's already gone.
 - Direct Reveal (just giving one cell's answer) is used only when no
   technique applies.
-- Pressing Hint alone always finishes a puzzle.
+- Doing what Hint says always finishes a puzzle: placing what it says to
+  place, and crossing off what it asks to cross off.
 
 Tests: `testHintsGoEasiestFirstAndAlwaysFinish` (new),
 `testOneTechniqueListOrderedEasiestFirst` (new),
@@ -261,7 +268,7 @@ Tests: `testHintsGoEasiestFirstAndAlwaysFinish` (new),
 `test_hint_progresses_past_seen_hints.py`,
 `test_hint_chains_eliminations.py`.
 
-History: items 8, 10, 13, 14, 16.
+History: items 8, 10, 13, 14, 16, 17.
 
 ### R12. Every hint is taught in three levels that match the move — ⚠️
 
@@ -1746,6 +1753,9 @@ every puzzle finished (Direct Reveal only on Expert, as designed).
 
 ## 16. Hints must hold on what the player can see, with or without marks — ✅ Fixed
 
+*Part of this fix (using the engine's own grid and naming the earlier step a
+hint builds on) was replaced by item 17.*
+
 **Reported live (pull request 16 preview):** with no pencil marks on the
 board, Hint said *"In Box 7, 3 is still a candidate only in Row 9, Column
 2; it has been crossed off every other open cell there."* The player had
@@ -1795,3 +1805,53 @@ each: no wrong placement, no elimination of a true answer, no elimination
 already made, every single true on the visible board plus any earlier step
 it names, every named elimination found again from those, and every puzzle
 finished.
+
+## 17. Showing a step is not making it — ✅ Fixed
+
+**Reported live (Hard, no pencil marks):** the player only kept tapping
+Hint to see what it would say. Hint showed *"Tier 1 (Naked Single): This
+builds on an earlier hint. One cell in the grid is down to only one
+candidate once ruled-out candidates are counted too."* for Row 2, Column 6.
+On the player's board that cell could still be 1 or 2. The player had
+made no pencil marks, so the hint looked as if it thought they had.
+
+**Root cause:** item 16 still let Hint fall back on the engine's own grid,
+which folds in every elimination once its third level has been shown
+(item 10). Tapping through a few eliminations without making them was
+enough for Hint to reach a single that only held on that hidden grid.
+Naming the earlier step didn't make the hint checkable, and "Tier 1" next
+to "builds on an earlier hint" read as a contradiction.
+
+**Fix:**
+
+1. **One grid, the player's.** The engine's grid is gone
+   (`confirmedCandGrid`, `shownEliminations`, `carryEliminationsForward()`,
+   `citeEarlierSteps()` removed). `buildHintCandidates()` gives only what
+   the player can see: their marks where they have some (if they still
+   hold the answer), the plain candidates where they don't. Every hint is
+   found on that grid, so it holds there.
+2. **Ask for the step instead of assuming it.** `selectHint()` offers the
+   easiest step not yet shown. When every step on the board has been
+   shown, it shows the easiest elimination again through
+   `askToMakeElimination()`: *"You've seen every step your board shows
+   right now. To go further, make this Naked Pair step in your pencil marks
+   first."* Its last level says what to cross off and that Auto-Pencil can
+   fill the marks in first. Once the player crosses it off, the next press
+   moves on.
+3. **Clearer labels.** The status reads "Hint 1 of 3", "Hint 2 of 3",
+   "Hint 3 of 3" instead of "Tier 1" to "Tier 3". Hidden Single and Naked
+   Single wording that only applies to pencil marks now says "your pencil
+   marks" plainly.
+
+**Verification:** in-page suite 26/26, including
+`testShownStepsAreNotTreatedAsMade` (the reported board and a fresh Medium,
+Hard and Expert puzzle, 40 presses each with no marks: every hint holds on
+the plain candidates) and a rewritten `testHintsHoldOnWhatThePlayerCanSee`.
+With the old behaviour put back, four tests fail, one with exactly the
+reported hint (a Naked Single in Row 2, Column 6 while it can still be 1
+or 2). New browser test `test_hints_hold_without_marks.py` clicks the real
+Hint button 45 times per board with no marks. A headless play-through of 48
+puzzles per player style (marks kept up to date; no marks, crossing off
+only when asked; marks in the top three rows only; marks that sometimes
+lose an answer), 11,063 presses in all: no problems against R9 to R12,
+Hint asked for a step to be made 207 times, and every puzzle finished.

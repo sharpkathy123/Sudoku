@@ -188,20 +188,22 @@ test fails.
   instead of a stale one from an earlier Hint.
 - **`test_naked_single_wording_matches_reasoning.py`** — a Naked Single
   hint only claims digits are "already present" in the row/column/box
-  when that's actually true; when the single remaining candidate depends
-  on an earlier hint's own elimination instead, it says so rather than
-  making a false claim the player can't verify by scanning for placed
-  digits.
-- **`test_hint_chains_eliminations.py`** — once an elimination-only hint
-  (Naked Pair/Triple, Pointing/Claiming, X-Wing/Swordfish, the wings,
-  Unique Rectangle) has been fully cycled, the *next* Hint press can find
-  a genuinely different technique that only becomes visible after that
-  elimination is actually applied — instead of recomputing identical raw
-  candidates forever and repeating the same hint with no way to
-  progress. Searches generated puzzles for a state exhibiting exactly
-  this technique-chain dependency, since a puzzle's own difficulty
-  rating already requires this kind of chaining to be solvable by pure
-  logic at Hard/Expert.
+  when that's actually true; when the cell is down to one candidate
+  because the player crossed others off in their pencil marks, it says
+  so rather than making a claim the player can't check by scanning for
+  placed digits.
+- **`test_hint_chains_eliminations.py`** — when the only step is an
+  elimination that unlocks a different technique, Hint shows it in full,
+  then shows it again and asks the player to cross it off (it never acts
+  as if the step were made). Once the player fills in marks with
+  Auto-Pencil and crosses off what it names, the next press moves on to a
+  different step that holds on their marks.
+- **`test_hints_hold_without_marks.py`** — the live report's Hard board
+  and fresh Medium, Hard and Expert puzzles: clicks the real Hint button
+  45 times on each with no pencil marks and without placing anything,
+  and checks every hint holds on the plain candidates, nothing appears
+  on the board, Hint asks for a step to be made once nothing new is
+  left, and the status never talks about earlier hints.
 
 - **`test_only_correct_digits_land.py`** (requirement R4) — a wrong
   digit typed into an empty cell, or any digit typed into a given cell,
