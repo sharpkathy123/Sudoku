@@ -80,7 +80,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // session, never to reappear until a full page reload.
     const buildInfo = document.getElementById('buildInfo');
     if (buildInfo) {
-        buildInfo.style.cssText = 'font-size: 10px; color: #9ca3af; margin-top: 2px; margin-bottom: 8px; font-family: monospace; text-align: center;';
+        buildInfo.style.cssText = 'font-size: 10px; color: #4b5563; margin-top: 2px; margin-bottom: 8px; font-family: monospace; text-align: center;';
 
         const modDate = new Date(document.lastModified);
         const dateStr = modDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -195,9 +195,11 @@ window.addEventListener('DOMContentLoaded', () => {
     --border-strong: #334155;
     --border-light: #cbd5e1;
     --text-dark: #1e293b;
-    --text-soft: #64748b;
+    /* Secondary text and pencil marks. #64748b fell below 4.5:1 on the
+       violet hint and pale highlight fills (REQUIREMENTS.md R8). */
+    --text-soft: #475569;
     --highlight-cell: #fef9c3;
-    --pencil-highlight: #b45309;
+    --pencil-highlight: #92400e;
     --highlight-fullest-bg: #ccfbf1;
     --highlight-fullest-outline: #0d9488;
     --hint-trace-bg: #ddd6fe;
@@ -485,6 +487,24 @@ h1 {
     opacity: 0.55;
 }
 
+/* Row elements that exist only to give the board rows for screen readers
+   (see buildBoardRowsForScreenReaders()). Kept in the accessibility tree,
+   so not display: none, but take no space. */
+.sr-rows {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* Buttons that act on the board are switched off while a new puzzle is
+   being made (REQUIREMENTS.md R3). */
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .cell {
     width: var(--cell-size);
     height: var(--cell-size);
@@ -622,65 +642,89 @@ h1 {
     animation: neonGlow 2.0s ease-out;
 }
 
+/* R9: a win gives one calm signal -- a short green glow round the board
+   (none under reduced motion, see the media query above) -- plus the
+   message and a "play another" button in the page flow under the board.
+   Nothing is laid over the page, so no control is ever covered. */
 @keyframes boardWinGlow {
-    0%   { box-shadow: 0 0 0px 0px rgba(0,255,150,0.0); }
-    30%  { box-shadow: 0 0 20px 10px rgba(0,255,150,0.8); }
-    70%  { box-shadow: 0 0 20px 10px rgba(255,200,0,0.8); }
-    100% { box-shadow: 0 0 0px 0px rgba(0,255,150,0.0); }
+    0%   { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+    40%  { box-shadow: 0 0 16px 6px rgba(22, 163, 74, 0.55); }
+    100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
 }
 
 .board-win {
-    animation: boardWinGlow 3.5s ease-out;
+    animation: boardWinGlow 2.5s ease-out;
 }
 
-#winOverlay {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
+#howToPlay {
+    max-width: min(640px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    padding: 16px 20px;
+    border: 1px solid var(--border-light);
+    border-radius: 12px;
+    color: #1f2937;
+    background: #ffffff;
+    font-size: 15px;
+    line-height: 1.45;
+}
+
+#howToPlay::backdrop {
+    background: rgba(15, 23, 42, 0.45);
+}
+
+#howToPlay .how-to-play-head {
     display: flex;
-    justify-content: center;
-    align-items: flex-start;
-    padding-top: 80px;
-    z-index: 1000;
-    opacity: 0;
-    transition: opacity 0.4s ease-out;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
 }
 
-#winOverlay.visible {
-    opacity: 1;
+#howToPlay h2 {
+    margin: 0;
+    font-size: 20px;
 }
 
-.win-banner {
-    background: rgba(15, 23, 42, 0.92);
-    color: #f9fafb;
-    padding: 14px 24px;
-    border-radius: 999px;
-    font-size: 18px;
+#howToPlay h3 {
+    margin: 16px 0 6px;
+    font-size: 16px;
+}
+
+#howToPlay ul {
+    padding-left: 20px;
+    margin: 0;
+}
+
+#howToPlay dt {
     font-weight: 700;
-    box-shadow: 0 0 18px rgba(15, 23, 42, 0.7);
-    transform: scale(0.7);
-    animation: bannerPop 0.6s ease-out forwards;
+    margin-top: 8px;
 }
 
-@keyframes bannerPop {
-    0%   { transform: scale(0.7) translateY(-20px); opacity: 0; }
-    60%  { transform: scale(1.1) translateY(0); opacity: 1; }
-    100% { transform: scale(1.0) translateY(0); opacity: 1; }
+#howToPlay dd {
+    margin: 2px 0 0 0;
+}
+
+#howToPlayClose {
+    min-height: 32px;
+    padding: 4px 14px;
+}
+
+#winPanel {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+#winPanel[hidden] {
+    display: none;
 }
 
 #winMessage {
-    margin-top: 12px;
+    margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: #15803d;
-    min-height: 20px;
-}
-
-#confettiCanvas {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 999;
+    color: #166534;
 }
 </style>
 </head>
@@ -707,6 +751,7 @@ h1 {
        <button id="highlightLeastBtn" tabindex="0" title="Highlights units (row, col, box, or digit) with the fewest empty cells. Keyboard shortcut: F">Highlight Fullest (F)</button>
        <button id="guardNotesToggle" class="active" aria-pressed="true" tabindex="0" title="Prevents adding pencil marks that conflict with placed numbers. Keyboard shortcut: G">Guard Pencil: ON (G)</button>
        <button id="autoPencilBtn" tabindex="0" title="Automatically fills pencil marks into all open spaces. Keyboard shortcut: A">Auto‑Pencil (A)</button>
+       <button id="howToPlayBtn" tabindex="0" aria-haspopup="dialog" title="The rules, what each button does, and every hint technique explained. Keyboard shortcut: ?">How to Play (?)</button>
    </div>
 
     <!-- Right above the number bar/board, not up by the title, so a hint's
@@ -723,15 +768,41 @@ h1 {
         <div class="number-bar" id="numberBar"></div>
     </div>
 
+    <div id="boardRows" class="sr-rows"></div>
     <div class="board" id="board" role="grid" aria-label="Sudoku board" title="Keyboard shortcut: B jumps here from any button"></div>
 
-    <canvas id="confettiCanvas" aria-hidden="true"></canvas>
-    <div id="winOverlay" aria-hidden="true">
-        <div class="win-banner">Puzzle Complete! 🎉</div>
+    <div id="winPanel" hidden>
+        <p id="winMessage"></p>
+        <button id="winNewGameBtn" class="btn-primary" tabindex="0" title="Starts a new puzzle at the level chosen above">Play Another Puzzle</button>
     </div>
-
-    <div id="winMessage"></div>
     
+    <!-- R6: the rules, what each control does, and a glossary of every
+         technique name a hint can use. The glossary is filled from
+         TECHNIQUE_GLOSSARY so a test can check it covers every technique. -->
+    <dialog id="howToPlay" aria-labelledby="howToPlayTitle">
+        <div class="how-to-play-head">
+            <h2 id="howToPlayTitle">How to Play</h2>
+            <button id="howToPlayClose" tabindex="0" title="Close (Esc)">Close</button>
+        </div>
+        <h3>The rules</h3>
+        <p>Fill every empty cell with a digit from 1 to 9 so that each row, each column and each of the nine 3×3 boxes holds every digit exactly once. The digits you start with are fixed. Every puzzle has exactly one answer.</p>
+        <p>Hints name places this way: rows are numbered 1 to 9 from the top, columns 1 to 9 from the left, and boxes 1 to 9 across and then down, so Box 1 is top left and Box 9 is bottom right.</p>
+        <h3>Playing</h3>
+        <ul>
+            <li><strong>Place a digit:</strong> tap a cell, then a number below the board, or type 1 to 9. Only the right digit goes in; a wrong one is refused with a message and the board doesn't change.</li>
+            <li><strong>Pencil Mode (P):</strong> numbers become small pencil marks, the digits you think a cell could still be.</li>
+            <li><strong>Guard Pencil (G):</strong> stops you adding a pencil mark that clashes with a digit already in the same row, column or box.</li>
+            <li><strong>Auto‑Pencil (A):</strong> fills every empty cell that has no marks with the digits its row, column and box still allow.</li>
+            <li><strong>Clear Pencil Marks (C):</strong> erases every pencil mark.</li>
+            <li><strong>Highlight Fullest (F):</strong> shows the rows, columns, boxes or digits closest to finished, a good place to look next.</li>
+            <li><strong>Hint (H):</strong> each press shows a little more of the next step: first the technique and where to look, then why it works, then the move itself.</li>
+            <li><strong>New Game (N) and Restart (R):</strong> a new puzzle at the chosen level, or this puzzle from the start. Both ask first if you'd lose progress.</li>
+            <li><strong>B</strong> moves the keyboard to the board, where the arrow keys move between cells.</li>
+        </ul>
+        <h3>Technique names</h3>
+        <dl id="techniqueGlossary"></dl>
+    </dialog>
+
     <footer style="margin-top: 16px; font-size: 11px; color: var(--text-soft); text-align: center;">
         <a href="https://github.com/sharpkathy123/Sudoku" target="_blank" rel="noopener" style="color: var(--text-soft); text-decoration: underline;">
             View Documentation on GitHub
@@ -751,6 +822,10 @@ let selectedCell = null;
 let selectedNumber = null;
 let gameWon = false;
 let activeGenerationId = 0;
+// Which New Game / level change owns the board right now. Only the newest
+// request may unlock the board or show its puzzle (REQUIREMENTS.md R3).
+let boardGenerationRequest = 0;
+let puzzleGenerating = false;
 
 let currentHintState = null;
 let currentHintLevel = 0;
@@ -1016,9 +1091,67 @@ const numberBar = document.getElementById("numberBar");
 const statusEl = document.getElementById("status");
 const winMessage = document.getElementById("winMessage");
 const difficultySelect = document.getElementById("difficulty");
-const winOverlay = document.getElementById("winOverlay");
-const confettiCanvas = document.getElementById("confettiCanvas");
-const ctx = confettiCanvas.getContext("2d");
+const winPanel = document.getElementById("winPanel");
+const winNewGameBtn = document.getElementById("winNewGameBtn");
+
+// R6: every technique name a hint can use, in the order Hint tries them,
+// with a short plain explanation. Filled into How to Play's glossary.
+const TECHNIQUE_GLOSSARY = [
+    ["Full House", "A row, column or box has one empty cell left. It gets the one digit that unit is missing."],
+    ["Cross-Hatching", "A unit needs a digit. Every copy of that digit already placed rules out the cells in its own row, column and box, until only one cell in the unit is left for it."],
+    ["Hidden Single", "Your pencil marks leave a digit with only one possible cell in a row, column or box, so it goes there, even if that cell has other marks too."],
+    ["Naked Single", "A cell can only be one digit, because its row, column and box (or your pencil marks) rule out the other eight."],
+    ["Pencil Mark Check", "Not a technique: Hint saw that a cell's pencil marks no longer include the digit that really goes there, and asks you to check them."],
+    ["Naked Pair", "Two cells in a unit can only hold the same two digits. Those digits must fill those two cells, so no other cell in the unit can have them."],
+    ["Naked Triple", "Three cells in a unit can only hold three digits between them, so those digits must fill those cells and can be crossed off the rest of the unit."],
+    ["Pointing Pair", "Inside a box, a digit can only go in two cells, both on one row or column. The box's copy of that digit is on that line, so the rest of the line can't have it."],
+    ["Pointing Triple", "The same as a Pointing Pair, with three cells in the box on one row or column."],
+    ["Claiming Pair", "In a row or column, a digit can only go in two cells, both inside one box. The line's copy of that digit is in that box, so the rest of the box can't have it. Also called box-line reduction."],
+    ["Claiming Triple", "The same as a Claiming Pair, with three cells."],
+    ["X-Wing", "In two rows, a digit can only go in the same two columns (or the other way round). Those two rows take that digit in both columns, so the rest of those columns can't have it."],
+    ["Swordfish", "The X-Wing idea with three rows and three columns."],
+    ["XY-Wing", "Three cells with two marks each: a pivot that is X or Y, one cell that is X or Z, and one that is Y or Z. Whatever the pivot is, one of the other two is Z, so any cell that sees both of them can't be Z."],
+    ["XYZ-Wing", "Like an XY-Wing, but the pivot can also be Z itself. One of the three cells is always Z, so any cell that sees all three can't be Z."],
+    ["Unique Rectangle", "Four cells in a rectangle across two boxes. If all four could only be the same two digits, the digits could swap and the puzzle would have two answers. Since it has one, the corner with extra marks can't be either of those two digits."],
+    ["Direct Reveal", "Not a technique: no technique this app teaches finds the next step, so Hint shows one cell's answer."],
+];
+
+const howToPlayDialog = document.getElementById("howToPlay");
+const howToPlayBtn = document.getElementById("howToPlayBtn");
+let focusBeforeHowToPlay = null;
+
+function fillTechniqueGlossary() {
+    const list = document.getElementById("techniqueGlossary");
+    if (!list || typeof document.createElement !== "function") return;
+    list.textContent = "";
+    for (const [name, text] of TECHNIQUE_GLOSSARY) {
+        const dt = document.createElement("dt");
+        dt.textContent = name;
+        const dd = document.createElement("dd");
+        dd.textContent = text;
+        list.appendChild(dt);
+        list.appendChild(dd);
+    }
+}
+fillTechniqueGlossary();
+
+function openHowToPlay() {
+    if (howToPlayDialog.open || typeof howToPlayDialog.showModal !== "function") return;
+    focusBeforeHowToPlay = document.activeElement;
+    howToPlayDialog.showModal();
+    howToPlayDialog.scrollTop = 0;
+    document.getElementById("howToPlayClose").focus();
+}
+
+howToPlayBtn.addEventListener("click", openHowToPlay);
+document.getElementById("howToPlayClose").addEventListener("click", () => howToPlayDialog.close());
+// Escape closes a modal dialog by itself; either way, focus goes back to
+// whatever had it before, so a keyboard player doesn't lose their place.
+howToPlayDialog.addEventListener("close", () => {
+    const back = focusBeforeHowToPlay && document.contains(focusBeforeHowToPlay) ? focusBeforeHowToPlay : howToPlayBtn;
+    focusBeforeHowToPlay = null;
+    back.focus({ preventScroll: true });
+});
 
 function maybeShowExpertIntro(diff) {
     if (diff !== "expert") return false;
@@ -1354,14 +1487,48 @@ function showGeneratingStatus(text = "Generating puzzle...") {
     statusEl.innerHTML = `<span class="status-msg">${gearSVG} ${text}</span>`;
 }
 
-// The old board stays fully interactive while a new one generates in the
-// background (createNewPuzzleAsync is async and can take a couple of
-// seconds on Hard/Expert) — without this, a player can select cells and
-// place digits on a puzzle that's about to be discarded out from under
-// them. Toggled around every real (non-test) generation call.
+// While a new puzzle is being made (createNewPuzzleAsync is async and can
+// take a few seconds on Hard), nothing the player does may reach the old
+// board, because it's about to be thrown away (REQUIREMENTS.md R3). That
+// covers taps, digit and arrow keys, and every button that acts on the
+// board. `inert` takes the board and number pad out of focus and pointer
+// input; the buttons are disabled, which also stops their shortcuts; and
+// every handler checks puzzleGenerating as a last guard. New Game and the
+// level menu stay live: they start a newer puzzle, and the board stays
+// locked until that newest one is shown (generateAndShowPuzzle()).
+const BOARD_ACTION_BUTTON_IDS = ["restartBtn", "clearNotesBtn", "highlightLeastBtn", "autoPencilBtn", "HintBtn"];
 function setBoardInteractive(enabled) {
+    puzzleGenerating = !enabled;
     board.classList.toggle("generating", !enabled);
     numberBar.classList.toggle("generating", !enabled);
+    board.inert = !enabled;
+    numberBar.inert = !enabled;
+    board.setAttribute("aria-busy", String(!enabled));
+    BOARD_ACTION_BUTTON_IDS.forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) btn.disabled = !enabled;
+    });
+}
+
+// Makes a new puzzle and shows it. A newer call (a second New Game tap, or
+// a level change) takes over: the older one's result is dropped and the
+// board stays locked until the newest puzzle is on it.
+async function generateAndShowPuzzle(diff, statusText = "Generating puzzle...") {
+    const request = ++boardGenerationRequest;
+    stopBoardAnimations();
+    showGeneratingStatus(statusText);
+    setBoardInteractive(false);
+    const res = await createNewPuzzleAsync(diff);
+    if (request !== boardGenerationRequest) return null;
+    setBoardInteractive(true);
+    if (!res) return null;
+    puzzle = res.puzzle;
+    solution = res.solution;
+    difficultyOfShownPuzzle = diff;
+    buildBoard();
+    updateNumberTileStyles();
+    saveGameState();
+    return res;
 }
 
 function clearNumberHighlights() {
@@ -1415,7 +1582,7 @@ function highlightSameNumbers(num) {
 }
 
 function onCellClick(cell) {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
     if (selectedCell) selectedCell.classList.remove("selected");
 
     // "Select a cell first." nudges toward exactly this action, so once it
@@ -1494,13 +1661,63 @@ function keepFocusOnSelectedCell() {
 // cell "is" (its position, and whether it's given/empty/player-filled)
 // has to be announced in text, since sighted play reads it straight off
 // the rendered digit and cell styling.
+// What a screen reader says for a cell: where it is, its digit, and its
+// pencil marks, so a player who can't see the board hears what a sighted
+// player sees (REQUIREMENTS.md R8). Kept up to date by the observer below,
+// whatever changes the cell.
 function updateCellAriaLabel(cell) {
     const r = parseInt(cell.dataset.row, 10);
     const c = parseInt(cell.dataset.col, 10);
+    if (Number.isNaN(r) || Number.isNaN(c) || !givenMask[r]) return;
     const boxNum = Math.floor(r / 3) * 3 + Math.floor(c / 3) + 1;
-    const val = cell.querySelector(".cell-value").textContent.trim();
-    const state = !val ? "empty" : (givenMask[r][c] ? `given ${val}` : `you entered ${val}`);
-    cell.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}, box ${boxNum}, ${state}`);
+    const valueEl = cell.querySelector(".cell-value");
+    const val = valueEl ? valueEl.textContent.trim() : "";
+    let state = !val ? "empty" : (givenMask[r][c] ? `given ${val}` : `you entered ${val}`);
+    if (!val && cell._pencilDigits) {
+        const marks = [];
+        for (let n = 1; n <= 9; n++) if (cell._pencilDigits[n].classList.contains("active")) marks.push(n);
+        if (marks.length) state += `, pencil marks ${marks.join(", ")}`;
+    }
+    const label = `Row ${r + 1}, column ${c + 1}, box ${boxNum}, ${state}`;
+    if (cell.getAttribute("aria-label") !== label) cell.setAttribute("aria-label", label);
+    const selected = String(cell.classList.contains("selected"));
+    if (cell.getAttribute("aria-selected") !== selected) cell.setAttribute("aria-selected", selected);
+}
+
+// Any change to a cell's digit, its pencil marks or its selection updates
+// what it announces.
+new MutationObserver(mutations => {
+    const cells = new Set();
+    for (const m of mutations) {
+        const node = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+        const cell = node && node.closest ? node.closest(".cell") : null;
+        if (cell) cells.add(cell);
+    }
+    cells.forEach(updateCellAriaLabel);
+}).observe(board, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true, characterData: true });
+
+// The board's rows for screen readers. The cells stay direct children of
+// the board (the layout and all the code index board.children[r * 9 + c]),
+// so nine row elements claim them with aria-owns and the grid claims the
+// rows: a screen reader then reads a 9 by 9 table of rows and cells.
+function buildBoardRowsForScreenReaders() {
+    const holder = document.getElementById("boardRows");
+    holder.innerHTML = "";
+    const rowIds = [];
+    for (let r = 0; r < 9; r++) {
+        const row = document.createElement("div");
+        row.id = `board-row-${r}`;
+        row.setAttribute("role", "row");
+        row.setAttribute("aria-rowindex", String(r + 1));
+        const cellIds = [];
+        for (let c = 0; c < 9; c++) cellIds.push(`cell-${r}-${c}`);
+        row.setAttribute("aria-owns", cellIds.join(" "));
+        holder.appendChild(row);
+        rowIds.push(row.id);
+    }
+    board.setAttribute("aria-owns", rowIds.join(" "));
+    board.setAttribute("aria-rowcount", "9");
+    board.setAttribute("aria-colcount", "9");
 }
 
 // Arrow-key navigation across the board, with a roving tabindex (only the
@@ -1512,7 +1729,7 @@ function updateCellAriaLabel(cell) {
 // has to be kept in sync with the real placement logic.
 board.addEventListener("keydown", (e) => {
     const cell = e.target.closest(".cell");
-    if (!cell) return;
+    if (!cell || puzzleGenerating) return;
 
     const r = parseInt(cell.dataset.row, 10);
     const c = parseInt(cell.dataset.col, 10);
@@ -1633,6 +1850,8 @@ function buildBoard() {
             // so keyboard users don't have to tab through 81 stops to
             // reach the board or move within it.
             cell.setAttribute("role", "gridcell");
+            cell.id = `cell-${r}-${c}`;
+            cell.setAttribute("aria-colindex", String(c + 1));
             cell.tabIndex = (r === 0 && c === 0) ? 0 : -1;
             updateCellAriaLabel(cell);
 
@@ -1640,7 +1859,11 @@ function buildBoard() {
             board.appendChild(cell);
         }
     }
-    checkAndBoldCompletedNumbers();
+    // A fresh board can already hold a finished row, column, box or digit
+    // (all nine given). That's not something the player just did, so it
+    // doesn't glow (R2); it's only recorded as complete.
+    checkAndBoldCompletedNumbers(true);
+    buildBoardRowsForScreenReaders();
     winMessage.textContent = "";
 }
 
@@ -1736,11 +1959,15 @@ function loadSavedGameState() {
         }
         puzzle = state.puzzle;
         solution = state.solution;
-        if (state.difficulty) difficultySelect.value = state.difficulty;
+        if (state.difficulty) {
+            difficultySelect.value = state.difficulty;
+            difficultyOfShownPuzzle = state.difficulty;
+        }
         if (typeof state.guardNotesMode !== "undefined") {
             guardNotesMode = state.guardNotesMode;
             guardNotesToggle.textContent = `Guard Pencil: ${guardNotesMode ? "ON" : "OFF"} (G)`;
             guardNotesToggle.classList.toggle("active", guardNotesMode);
+            guardNotesToggle.setAttribute("aria-pressed", String(guardNotesMode));
         }
 
         buildBoard();
@@ -1869,7 +2096,7 @@ for (let n = 1; n <= 9; n++) {
     });
 
     tile.addEventListener("click", () => {
-        if (gameWon) return;
+        if (gameWon || puzzleGenerating) return;
 
         if (!selectedCell) {
             setStatusText("Select a cell first.", 2000);
@@ -1989,6 +2216,8 @@ function updateNumberTileStyles() {
         const isCompleted = placements[n] && placements[n].length === 9;
         tile.className = `number-tile ${pencilMode ? "pencil" : "ink"}${isCompleted ? " completed-number" : ""}`;
         if (n === selectedNumber) tile.classList.add("selected");
+        // Says what a press will do, as the tile's look does (R8).
+        tile.setAttribute("aria-label", `${pencilMode ? "Pencil mark" : "Enter"} ${n}${isCompleted ? ", all nine placed" : ""}`);
     });
 }
 
@@ -2065,7 +2294,7 @@ function playerPencilMarksAt(r, c) {
 // left completely alone; this is a supplement for untouched cells, not
 // a wholesale replacement of the player's own notes.
 function autoFillAllPencils() {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
     const currentGrid = getCurrentGrid();
     let notesAdded = 0;
     let cellsSkipped = 0;
@@ -2210,8 +2439,8 @@ function findHiddenSingle(candGrid, grid = getCurrentGrid(), skip = null) {
                 ? `Somewhere in ${unit.label}, one digit has only a single remaining spot. Try using "${method}".`
                 : `Somewhere in ${unit.label}, your pencil marks leave one missing digit with only one spot. Try using "${method}".`;
             const tier2 = blockedByPlacedDigits
-                ? `Trace filled numbers across intersecting rows, columns, and boxes into ${unit.label}. Watch how they block empty spots until only one spot remains for a specific candidate.`
-                : `Look at your pencil marks in ${unit.label}. Only one open cell there still has a mark for a specific missing digit.`;
+                ? `${unit.label} still needs a ${n}. Every ${n} already placed rules out the open cells of ${unit.label} that share its row, column or box. Cross those off and see how many open cells are left for ${n}.`
+                : `${unit.label} still needs a ${n}. Look at the pencil marks in its open cells and count how many still have a ${n}. A digit with only one place left in ${unit.label} has to go there.`;
             const tier3 = blockedByPlacedDigits
                 ? `The placed ${n}s block every open spot in ${unit.label} except Row ${r+1}, Column ${c+1}. Place ${n} here!`
                 : `In ${unit.label}, Row ${r+1}, Column ${c+1} is the only open cell your pencil marks leave for ${n}. Place ${n} there!`;
@@ -2245,8 +2474,8 @@ function findNakedSingle(candGrid, grid, skip = null) {
                     ? `One cell in the grid already has only one possible digit left, once its row, column, and box are considered. Try using "Naked Single".`
                     : `One cell in the grid is down to a single pencil mark. Try using "Naked Single".`;
                 const tier2 = explainedByPlacedDigitsAlone
-                    ? `It's somewhere in Box ${boxNum}. Check each empty cell there against the numbers already placed in its row, column, and box — one of them eliminates 8 out of 9 digits, leaving only one valid choice.`
-                    : `It's somewhere in Box ${boxNum}. The placed digits alone don't narrow it down all the way, but your pencil marks do: look for the cell with only one mark left.`;
+                    ? `It's in Box ${boxNum}. For each open cell there, list the different digits already placed in its row, its column and its box. The cell that sees eight different digits can only be the ninth.`
+                    : `It's in Box ${boxNum}. The placed digits alone don't settle it, but your pencil marks do: one open cell there has a single mark left, and a cell with one possible digit must be that digit.`;
                 const tier3 = explainedByPlacedDigitsAlone
                     ? `All digits except ${val} are already present across Row ${r+1}, Column ${c+1}, or Box ${boxNum}. Place ${val} here!`
                     : `Your pencil marks leave only ${val} in Row ${r+1}, Column ${c+1}. Place ${val} here!`;
@@ -2311,7 +2540,7 @@ function findLockedCandidates(candGrid, solutionGrid = solution) {
                                 eliminate,
                                 highlightCells: boxCells,
                                 tier1: `Look at pencil marks in Row ${r+1} inside Box ${boxNum} (${cellList}). Try using "${methodName}".`,
-                                tier2: `Inside Box ${boxNum}, all possible locations for a key digit align strictly on Row ${r+1}.`,
+                                tier2: `In Box ${boxNum}, every cell that can still be ${n} is in Row ${r+1}. The box needs a ${n}, so wherever it goes, Row ${r+1}'s ${n} is inside Box ${boxNum}. What does that tell you about ${n} in the rest of Row ${r+1}?`,
                                 tier3: resolved
                                     ? `Since ${n} must go in Row ${r+1} within Box ${boxNum}, eliminate pencil mark ${n} elsewhere along Row ${r+1}. This leaves ${solutionGrid[resolved.r][resolved.c]} in Row ${resolved.r+1}, Column ${resolved.c+1}!`
                                     : `Since ${n} must go in Row ${r+1} within Box ${boxNum}, eliminate pencil mark ${n} from all other cells outside Box ${boxNum} along Row ${r+1}.`
@@ -2347,7 +2576,7 @@ function findLockedCandidates(candGrid, solutionGrid = solution) {
                                 eliminate,
                                 highlightCells: boxCells,
                                 tier1: `Look at pencil marks in Column ${c+1} inside Box ${boxNum} (${cellList}). Try using "${methodName}".`,
-                                tier2: `Inside Box ${boxNum}, all possible locations for a key digit align strictly on Column ${c+1}.`,
+                                tier2: `In Box ${boxNum}, every cell that can still be ${n} is in Column ${c+1}. The box needs a ${n}, so wherever it goes, Column ${c+1}'s ${n} is inside Box ${boxNum}. What does that tell you about ${n} in the rest of Column ${c+1}?`,
                                 tier3: resolved
                                     ? `Since ${n} must go in Column ${c+1} within Box ${boxNum}, eliminate pencil mark ${n} elsewhere along Column ${c+1}. This leaves ${solutionGrid[resolved.r][resolved.c]} in Row ${resolved.r+1}, Column ${resolved.c+1}!`
                                     : `Since ${n} must go in Column ${c+1} within Box ${boxNum}, eliminate pencil mark ${n} from all other cells outside Box ${boxNum} along Column ${c+1}.`
@@ -2400,7 +2629,7 @@ function findClaimingCandidates(candGrid, solutionGrid = solution) {
                 eliminate,
                 highlightCells: spots,
                 tier1: `Look at pencil marks in ${unit.label} inside Box ${boxNum} (${cellList}). Try using "${methodName}".`,
-                tier2: `Inside ${unit.label}, all possible locations for a key digit fall within Box ${boxNum}.`,
+                tier2: `In ${unit.label}, every cell that can still be ${n} is inside Box ${boxNum}. ${unit.label} needs a ${n}, so Box ${boxNum}'s ${n} has to be one of those cells. What does that tell you about ${n} in the rest of Box ${boxNum}?`,
                 tier3: `Since ${n} must go inside Box ${boxNum} along ${unit.label}, eliminate pencil mark ${n} from the rest of Box ${boxNum}.`
             };
         }
@@ -2441,7 +2670,7 @@ function findNakedSubsetOfSize(candGrid, solutionGrid, size, methodName) {
                 eliminate,
                 highlightCells: combo,
                 tier1: `Look at pencil marks in ${unit.label} (${cellList}). Try using "${methodName}".`,
-                tier2: `${unit.label} has ${size} cells whose candidates are limited to the same ${size} numbers between them.`,
+                tier2: `In ${unit.label}, those ${size} cells can only hold ${digitsArr.join(', ')} between them. ${size === 2 ? "Two" : "Three"} cells for ${size === 2 ? "two" : "three"} digits means ${digitsArr.join(', ')} must fill exactly those cells, in some order. Which other cells in ${unit.label} still have one of them marked?`,
                 tier3: `Because ${digitsArr.join(', ')} must fill those ${size} cells in ${unit.label}, eliminate those pencil marks from every other cell in ${unit.label}.`
             };
         }
@@ -2519,7 +2748,7 @@ function findFishAlongAxis(candGrid, solutionGrid, size, methodName, article, ax
                 eliminate,
                 highlightCells: patternCells,
                 tier1: `Look at pencil marks in ${lineLabel} ${lineNums} across ${crossLabel} ${crossNums}. Try using "${methodName}".`,
-                tier2: `A candidate digit is confined to the same ${sizeWord} ${crossLabel.toLowerCase()} across ${sizeWord} separate ${lineLabel.toLowerCase()}, forming ${article} ${methodName} pattern.`,
+                tier2: `In ${lineLabel} ${lineNums}, ${n} can only go in ${crossLabel} ${crossNums}. Each of those ${sizeWord} ${lineLabel.toLowerCase()} needs its own ${n}, and no two can share a ${crossLabel.toLowerCase().slice(0, -1)}, so between them they take the ${n} of every one of ${crossLabel} ${crossNums}. What does that tell you about ${n} in the rest of those ${crossLabel.toLowerCase()}?`,
                 tier3: `Because digit ${n} must occupy those ${lineLabel.toLowerCase()} within ${crossLabel} ${crossNums}, eliminate pencil mark ${n} from all other cells in those ${crossLabel.toLowerCase()}.`
             };
         }
@@ -2587,7 +2816,7 @@ function findXYWing(candGrid, solutionGrid = solution) {
                     eliminate,
                     highlightCells: [pivot, p1, p2],
                     tier1: `Look at pencil marks in Row ${pivot.r+1}, Col ${pivot.c+1} (pivot) / Row ${p1.r+1}, Col ${p1.c+1} / Row ${p2.r+1}, Col ${p2.c+1}. Try using "XY-Wing".`,
-                    tier2: `Three cells, each holding only two candidates, form a chain: the pivot shares one candidate with each of the other two, and those two both also carry digit ${z} as their second candidate.`,
+                    tier2: `The pivot can only be ${x} or ${y}. If it's ${x}, Row ${p1.r+1}, Col ${p1.c+1} (${x} or ${z}) must be ${z}. If it's ${y}, Row ${p2.r+1}, Col ${p2.c+1} (${y} or ${z}) must be ${z}. Either way one of those two cells is ${z}. Which cells can see both of them?`,
                     tier3: `Digit ${z} must end up in Row ${p1.r+1}, Col ${p1.c+1} or Row ${p2.r+1}, Col ${p2.c+1} — eliminate pencil mark ${z} from every other cell that can see both of them.`
                 };
             }
@@ -2644,7 +2873,7 @@ function findXYZWing(candGrid, solutionGrid = solution) {
                         eliminate,
                         highlightCells: [pivot, p1, p2],
                         tier1: `Look at pencil marks in Row ${pivot.r+1}, Col ${pivot.c+1} (pivot) / Row ${p1.r+1}, Col ${p1.c+1} / Row ${p2.r+1}, Col ${p2.c+1}. Try using "XYZ-Wing".`,
-                        tier2: `A three-candidate cell links to two two-candidate cells; all three share digit ${z} as a candidate, and it must appear in one of them.`,
+                        tier2: `The pivot can only be ${d1}, ${d2} or ${z}. If it's ${d1}, Row ${p1.r+1}, Col ${p1.c+1} (${d1} or ${z}) must be ${z}. If it's ${d2}, Row ${p2.r+1}, Col ${p2.c+1} (${d2} or ${z}) must be ${z}. Otherwise the pivot is ${z} itself. So one of the three cells is always ${z}. Which cells can see all three?`,
                         tier3: `Digit ${z} must end up in the pivot (Row ${pivot.r+1}, Col ${pivot.c+1}) or one of its two linked cells — eliminate pencil mark ${z} from every other cell that can see all three.`
                     };
                 }
@@ -2693,7 +2922,7 @@ function findUniqueRectangle(candGrid, solutionGrid = solution) {
                             eliminate: [{ r: extraCell.r, c: extraCell.c, digits: [x, y] }],
                             highlightCells: corners,
                             tier1: `Look at pencil marks in the four-cell rectangle (${cellList}). Try using "Unique Rectangle".`,
-                            tier2: `Four cells form a rectangle across two boxes. Three corners share the exact same two candidates — if the fourth corner also settled on just those two, the puzzle could be solved two different ways, which isn't allowed.`,
+                            tier2: `The rectangle sits in Rows ${r1+1} and ${r2+1} and Columns ${c1+1} and ${c2+1}. Three of its corners can only be ${x} or ${y}. If the fourth corner were also only ${x} or ${y}, the two digits could swap places around the rectangle, and the puzzle would have two answers. A fair puzzle has one answer. Which corner has extra marks, and what does that rule out for it?`,
                             tier3: leftOver.length === 1
                                 ? `To keep the solution unique, eliminate pencil marks ${x} and ${y} from Row ${extraCell.r+1}, Column ${extraCell.c+1}. That leaves ${leftOver[0]} as the answer there.`
                                 : `To keep the solution unique, eliminate pencil marks ${x} and ${y} from Row ${extraCell.r+1}, Column ${extraCell.c+1}. That leaves ${leftOver.join(" or ")} there.`
@@ -2718,7 +2947,7 @@ function findDirectRevealFallback(currentGrid, targetSolution) {
                     method: "Direct Reveal",
                     tier: "expert",
                     tier1: `None of this app's solving techniques apply here — this isn't a technique to learn, it's a direct reveal. Look at Row ${r+1}, Column ${c+1} in Box ${boxNum}.`,
-                    tier2: `This happens when the next step needs logic beyond what this app's hint engine covers.`,
+                    tier2: `No technique this app teaches reaches Row ${r+1}, Column ${c+1} from the board as it is. Longer chains of reasoning can, but they aren't covered here, so the next level shows the answer.`,
                     tier3: `Place ${correctVal} in Row ${r+1}, Column ${c+1}.`
                 };
             }
@@ -2728,7 +2957,7 @@ function findDirectRevealFallback(currentGrid, targetSolution) {
 }
 
 function showHint() {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
 
     if (isBoardSolved()) {
         setStatusText("Board is complete!");
@@ -3034,95 +3263,42 @@ async function createNewPuzzleAsync(difficulty, generationId = ++activeGeneratio
 /* ==========================================================================
    7. CONFETTI & WIN HANDLER
    ========================================================================== */
-function resizeConfettiCanvas() {
-    confettiCanvas.width = window.innerWidth;
-    confettiCanvas.height = window.innerHeight;
-}
-window.addEventListener("resize", resizeConfettiCanvas);
-resizeConfettiCanvas();
-
-let confettiPieces = [];
-let confettiRunning = false;
-
-function startConfetti() {
-    resizeConfettiCanvas();
-    confettiPieces = [];
-    const colors = ["#ff4b5c", "#ffb400", "#3ae374", "#17c0eb", "#9b59b6"];
-    for (let i = 0; i < 200; i++) {
-        confettiPieces.push({
-            x: Math.random() * confettiCanvas.width,
-            y: Math.random() * -confettiCanvas.height,
-            w: 6 + Math.random() * 4,
-            h: 8 + Math.random() * 6,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            speedY: 2 + Math.random() * 4,
-            speedX: -1 + Math.random() * 2,
-            rotation: Math.random() * Math.PI * 2,
-            rotationSpeed: -0.1 + Math.random() * 0.2
-        });
-    }
-    confettiRunning = true;
-    requestAnimationFrame(confettiLoop);
-}
-
-function confettiLoop() {
-    if (!confettiRunning) return;
-    ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
-    let active = false;
-    confettiPieces.forEach(p => {
-        if (p.y <= confettiCanvas.height + 20) {
-            p.x += p.speedX;
-            p.y += p.speedY;
-            p.rotation += p.rotationSpeed;
-            active = true;
-            ctx.save();
-            ctx.translate(p.x, p.y);
-            ctx.rotate(p.rotation);
-            ctx.fillStyle = p.color;
-            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-            ctx.restore();
-        }
-    });
-    if (active) requestAnimationFrame(confettiLoop);
-    else stopConfetti();
-}
-
-function stopConfetti() {
-    confettiRunning = false;
-    ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
-}
-
 function stopBoardAnimations() {
-    winOverlay.classList.remove("visible");
-    winOverlay.setAttribute("aria-hidden", "true");
+    // Leaving the win (New Game, Restart, a level change): hide the win
+    // panel. If focus was on its button, put it on New Game rather than
+    // letting it fall to the page.
+    if (!winPanel.hidden && winPanel.contains(document.activeElement)) {
+        document.getElementById("newGameBtn").focus({ preventScroll: true });
+    }
+    winPanel.hidden = true;
     board.classList.remove("board-win");
-    stopConfetti();
 }
 
+// R9: one calm signal for a win. The status line (next to the board, read
+// out by screen readers) says so, the board glows once, and a panel under
+// the board -- in the page flow, so it never covers a control -- offers
+// the next step. Every control keeps working.
 function onWin() {
-    if (gameWon) return;
+    // Called on a short delay after the last digit; a New Game in between
+    // means there's nothing to celebrate any more.
+    if (gameWon || !isBoardSolved()) return;
     gameWon = true;
     board.classList.add("board-win");
-    winOverlay.classList.add("visible");
-    winOverlay.setAttribute("aria-hidden", "false");
     winMessage.textContent = "Puzzle complete! Great job.";
+    winPanel.hidden = false;
+    setStatusText("Puzzle complete! Great job. Play Another Puzzle is below the board, or press New Game (N).");
     localStorage.removeItem(STORAGE_KEY);
-    startConfetti();
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    winPanel.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
 }
 
-// Tap-to-skip: the win banner sits at a fixed distance from the top of the
-// viewport and can overlap the control buttons on short screens, and
-// confetti otherwise keeps falling for several seconds on its own. Neither
-// the overlay nor the banner intercepts clicks (both are pointer-events:
-// none, see CSS), so this listens on the whole document instead of any one
-// element — tapping anywhere, including "through" the banner onto a
-// button underneath, immediately clears all three (overlay, confetti,
-// board glow) without exiting the won state itself.
+winNewGameBtn.addEventListener("click", () => {
+    document.getElementById("newGameBtn").click();
+});
+
+// Tapping anywhere stops the win glow early.
 document.addEventListener("click", () => {
-    if (!gameWon) return;
-    if (winOverlay.classList.contains("visible") || confettiRunning || board.classList.contains("board-win")) {
-        stopBoardAnimations();
-    }
+    if (board.classList.contains("board-win")) board.classList.remove("board-win");
 });
 
 // Same idea, but for the smaller in-progress glow (a row/column/box/digit
@@ -3145,7 +3321,7 @@ document.addEventListener("click", () => {
 // (it bubbles up after onCellClick already ran), so it's excluded here
 // rather than re-selected.
 document.addEventListener("click", (event) => {
-    if (event.target.closest("#board, .top-bar, .controls-gameplay, .input-section")) return;
+    if (event.target.closest("#board, .top-bar, .controls-gameplay, .input-section, #howToPlay, #winPanel")) return;
     if (selectedCell) selectedCell.classList.remove("selected");
     selectedCell = null;
     selectedNumber = null;
@@ -3209,6 +3385,7 @@ const KEYBOARD_SHORTCUTS = {
     a: "autoPencilBtn",
     p: "pencilToggle",
     h: "HintBtn",
+    "?": "howToPlayBtn",
 };
 // New Game, Restart, and Clear Pencil Marks are destructive and already
 // have no undo/confirmation on a deliberate tap (flagged as a trade-off
@@ -3222,12 +3399,34 @@ const CONFIRM_BEFORE_SHORTCUT = {
     restartBtn: "Restart this puzzle? This clears every number and pencil mark you've entered.",
     clearNotesBtn: "Clear all pencil marks across the board?",
 };
+// A tap on one of these three buttons asks too, but only when it would
+// actually throw something away: a placed digit or a pencil mark for New
+// Game and Restart, a pencil mark for Clear Pencil Marks
+// (REQUIREMENTS.md R3). A shortcut has already asked, so it isn't asked twice.
+let shortcutAlreadyConfirmed = false;
+function boardHasPlayerProgress() {
+    if (!board.children.length || !puzzle.length) return false;
+    const grid = getCurrentGrid();
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+        if (grid[r][c] && !givenMask[r][c]) return true;
+    }
+    return hasActivePencilMarksOnBoard();
+}
+function confirmLosingProgress(buttonId) {
+    // While a puzzle is being made, the old board is going away anyway.
+    if (shortcutAlreadyConfirmed || gameWon || puzzleGenerating) return true;
+    const wouldLose = buttonId === "clearNotesBtn" ? hasActivePencilMarksOnBoard() : boardHasPlayerProgress();
+    return !wouldLose || confirm(CONFIRM_BEFORE_SHORTCUT[buttonId]);
+}
 document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (document.activeElement === difficultySelect) return;
+    // While How to Play is open, the page behind it is inert: no shortcut
+    // reaches it (Escape closes the dialog on its own).
+    if (howToPlayDialog.open) return;
     const key = e.key.toLowerCase();
 
-    if (key === "b") {
+    if (key === "b" && !puzzleGenerating) {
         e.preventDefault();
         const cell = selectedCell || board.querySelector('.cell[tabindex="0"]') || board.children[0];
         moveSelectionAndFocusTo(cell);
@@ -3237,9 +3436,17 @@ document.addEventListener("keydown", (e) => {
     const targetId = KEYBOARD_SHORTCUTS[key];
     if (targetId) {
         e.preventDefault();
+        // A button that's switched off right now (while a new puzzle is
+        // being made) ignores its shortcut too, without asking anything.
+        if (document.getElementById(targetId).disabled) return;
         const confirmMessage = CONFIRM_BEFORE_SHORTCUT[targetId];
         if (confirmMessage && !confirm(confirmMessage)) return;
-        document.getElementById(targetId).click();
+        shortcutAlreadyConfirmed = Boolean(confirmMessage);
+        try {
+            document.getElementById(targetId).click();
+        } finally {
+            shortcutAlreadyConfirmed = false;
+        }
     }
 });
 
@@ -3247,22 +3454,14 @@ document.addEventListener("keydown", (e) => {
    8. EVENT BINDINGS & INIT
    ========================================================================== */
 document.getElementById("newGameBtn").addEventListener("click", async () => {
+    if (!confirmLosingProgress("newGameBtn")) return;
     const diff = difficultySelect.value || "medium";
-    stopBoardAnimations();
-    showGeneratingStatus("Generating new puzzle...");
-    setBoardInteractive(false);
-    const res = await createNewPuzzleAsync(diff);
-    setBoardInteractive(true);
-    if (!res) return;
-    puzzle = res.puzzle;
-    solution = res.solution;
-    buildBoard();
-    updateNumberTileStyles();
-    saveGameState();
-    if (!maybeShowExpertIntro(diff)) setStatusText("");
+    const res = await generateAndShowPuzzle(diff, "Generating new puzzle...");
+    if (res && !maybeShowExpertIntro(diff)) setStatusText("");
 });
 
 document.getElementById("restartBtn").addEventListener("click", () => {
+    if (puzzleGenerating || !confirmLosingProgress("restartBtn")) return;
     stopBoardAnimations();
     buildBoard();
     updateNumberTileStyles();
@@ -3271,7 +3470,7 @@ document.getElementById("restartBtn").addEventListener("click", () => {
 });
 
 document.getElementById("clearNotesBtn").addEventListener("click", () => {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating || !confirmLosingProgress("clearNotesBtn")) return;
     [...board.children].forEach(cell => {
         const r = parseInt(cell.dataset.row, 10);
         const c = parseInt(cell.dataset.col, 10);
@@ -3282,7 +3481,7 @@ document.getElementById("clearNotesBtn").addEventListener("click", () => {
 });
 
 document.getElementById("highlightLeastBtn").addEventListener("click", () => {
-    if (gameWon) return;
+    if (gameWon || puzzleGenerating) return;
 
     if (selectedCell) selectedCell.classList.remove("selected");
     selectedCell = null;
@@ -3392,20 +3591,19 @@ document.getElementById("highlightLeastBtn").addEventListener("click", () => {
     setStatusText(`Highlighting fullest area(s) [${unitDescriptions.join(", ")}] — only ${minEmpty} empty space(s) remaining!`);
 });
 
+// Changing the level starts a new puzzle, so it asks first when that would
+// throw away progress (arrow keys on a focused menu change it easily).
+// Declining puts the menu back to the level being played.
+let difficultyOfShownPuzzle = difficultySelect.value;
 difficultySelect.addEventListener("change", async () => {
     const diff = difficultySelect.value;
-    stopBoardAnimations();
-    showGeneratingStatus("Generating puzzle...");
-    setBoardInteractive(false);
-    const res = await createNewPuzzleAsync(diff);
-    setBoardInteractive(true);
-    if (!res) return;
-    puzzle = res.puzzle;
-    solution = res.solution;
-    buildBoard();
-    updateNumberTileStyles();
-    saveGameState();
-    if (!maybeShowExpertIntro(diff)) setStatusText("");
+    if (!gameWon && !puzzleGenerating && boardHasPlayerProgress() &&
+        !confirm("Change the level? This starts a new puzzle and discards the current puzzle's progress.")) {
+        difficultySelect.value = difficultyOfShownPuzzle;
+        return;
+    }
+    const res = await generateAndShowPuzzle(diff, "Generating puzzle...");
+    if (res && !maybeShowExpertIntro(diff)) setStatusText("");
 });
 
 document.getElementById("autoPencilBtn").addEventListener("click", autoFillAllPencils);
@@ -3420,14 +3618,8 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
         // saved puzzle was just discarded keeps their own difficulty.
         const diff = replacedSavedDifficulty || "easy";
         difficultySelect.value = diff;
-        showGeneratingStatus("Generating initial puzzle...");
-        const res = await createNewPuzzleAsync(diff);
+        const res = await generateAndShowPuzzle(diff, "Generating initial puzzle...");
         if (res) {
-            puzzle = res.puzzle;
-            solution = res.solution;
-            buildBoard();
-            updateNumberTileStyles();
-            saveGameState();
             setStatusText(replacedSavedDifficulty
                 ? "Your saved puzzle turned out to have more than one answer, so here's a fresh one."
                 : "", replacedSavedDifficulty ? 8000 : 0);
@@ -3473,6 +3665,27 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
     // remove a digit that's still there. Showing a hint never changes the
     // candidates (REQUIREMENTS.md R4), so the caller passes what the
     // player's board shows.
+    // R6: a hint's second level explains why the step works, with the real
+    // digit and the rows, columns or boxes involved, and leaves the cells to
+    // change for the last level. Returns what's wrong, or null.
+    function secondLevelProblem(h) {
+        if (!h || h.markCheck) return null;
+        const t2 = h.tier2 || "";
+        if (t2 === h.tier1 || t2 === h.tier3) return "second level repeats another level";
+        if (/key digit|candidate digit|a specific|some digit/i.test(t2)) return "second level speaks of a digit without naming it";
+        if (!/\b(Row|Rows|Column|Columns|Col|Box) \d/.test(t2)) return "second level names no row, column or box";
+        const namesCell = (r, c) => new RegExp(`Row ${r + 1}, Col(umn)? ${c + 1}\\b`).test(t2);
+        if (h.eliminate) {
+            const digits = [...new Set(h.eliminate.flatMap(e => e.digits))];
+            const missing = digits.filter(d => !t2.includes(String(d)));
+            if (missing.length) return `second level doesn't name ${missing.join(", ")}, the digit to remove`;
+            if (h.eliminate.some(e => namesCell(e.r, e.c))) return "second level gives away a cell to change";
+        } else if (h.method !== "Direct Reveal" && namesCell(h.r, h.c)) {
+            return "second level gives away the cell";
+        }
+        return null;
+    }
+
     function hintProblemOnBoard(h, grid, cand) {
         if (!h || h.markCheck || h.method === "Direct Reveal") return null;
         const name = (r, c) => `Row ${r + 1}, Column ${c + 1}`;
@@ -3565,6 +3778,8 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                         if (typeof hint[f] !== "string" || hint[f].length < 5) note("wording", `${where}: missing ${f}`);
                     }
                     if (hint.highlightCells && !hint.highlightCells.some(p => p.r === hint.r && p.c === hint.c)) note("wording", `${where}: highlight misses its own cell`);
+                    const level2 = secondLevelProblem(hint);
+                    if (level2) note("wording", `${where}: ${level2}: ${hint.tier2}`);
                     if (hint.unitCells && !hint.unitCells.some(p => p.r === hint.r && p.c === hint.c)) note("wording", `${where}: shaded unit misses its own cell`);
 
                     if (hint.markCheck) {
@@ -4088,6 +4303,57 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
 
         // R1 and R5: hints and the difficulty rater use one technique list,
         // ordered easiest first, so a puzzle's label and its hints agree.
+        // R6: every elimination technique, set up on a board made for it,
+        // explains itself at the second level with its real digits and
+        // units (placements are covered by the whole-puzzle play-throughs).
+        testEveryTechniqueExplainsItselfAtLevelTwo() {
+            const all = () => Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => [1, 2, 3, 4, 5, 6, 7, 8, 9]));
+            const sol = Array.from({ length: 9 }, () => Array(9).fill(1));
+            const drop = (g, n, keep) => { for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (keep(r, c) === false) g[r][c] = g[r][c].filter(x => x !== n); return g; };
+            const cases = [];
+            let g = all(); g[0][0] = [1, 2]; g[0][1] = [1, 2];
+            cases.push(["Naked Pair", findNakedPair(g, sol)]);
+            g = all(); g[0][0] = [1, 2]; g[0][3] = [2, 3]; g[0][6] = [1, 3];
+            cases.push(["Naked Triple", findNakedTriple(g, sol)]);
+            g = drop(all(), 5, (r, c) => !(r < 3 && c < 3) || (r === 0 && c < 2));
+            cases.push(["Pointing Pair", findLockedCandidates(g, sol)]);
+            g = drop(all(), 5, (r, c) => r !== 0 || c < 2);
+            cases.push(["Claiming Pair", findClaimingCandidates(g, sol)]);
+            g = drop(all(), 7, (r, c) => (r !== 0 && r !== 4) || c === 0 || c === 5);
+            cases.push(["X-Wing", findXWing(g, sol)]);
+            g = drop(all(), 7, (r, c) => ![0, 3, 6].includes(r) || (r === 0 ? [0, 4] : r === 3 ? [4, 8] : [0, 8]).includes(c));
+            cases.push(["Swordfish", findSwordfish(g, sol)]);
+            g = all(); g[0][0] = [1, 2]; g[0][5] = [1, 3]; g[5][0] = [2, 3];
+            cases.push(["XY-Wing", findXYWing(g, sol)]);
+            g = all(); g[0][0] = [1, 2, 3]; g[0][1] = [1, 3]; g[1][0] = [2, 3];
+            cases.push(["XYZ-Wing", findXYZWing(g, sol)]);
+            g = all(); g[0][0] = [4, 5]; g[0][3] = [4, 5]; g[1][0] = [4, 5]; g[1][3] = [4, 5, 6];
+            cases.push(["Unique Rectangle", findUniqueRectangle(g, sol)]);
+            const problems = [];
+            for (const [name, hint] of cases) {
+                if (!hint) { problems.push(`${name}: the set-up board didn't produce the step`); continue; }
+                if (hint.method !== name) problems.push(`${name}: set-up board gave ${hint.method}`);
+                const p = secondLevelProblem(hint);
+                if (p) problems.push(`${hint.method}: ${p}: "${hint.tier2}"`);
+            }
+            const reveal = findDirectRevealFallback(Array.from({ length: 9 }, () => Array(9).fill(0)), sol);
+            const rp = secondLevelProblem(reveal);
+            if (rp) problems.push(`Direct Reveal: ${rp}`);
+            assert(problems.length === 0, problems.join("; "));
+        },
+
+        // R6: How to Play's glossary explains every technique name a hint
+        // can show, so a name met in a hint can always be looked up.
+        testGlossaryCoversEveryTechnique() {
+            const names = new Set(TECHNIQUE_GLOSSARY.map(([name]) => name));
+            const used = ["Full House", "Cross-Hatching", "Hidden Single", "Naked Single", "Pencil Mark Check",
+                "Naked Pair", "Naked Triple", "Pointing Pair", "Pointing Triple", "Claiming Pair", "Claiming Triple",
+                "X-Wing", "Swordfish", "XY-Wing", "XYZ-Wing", "Unique Rectangle", "Direct Reveal"];
+            const missing = used.filter(n => !names.has(n));
+            assert(missing.length === 0, `glossary is missing ${missing.join(", ")}`);
+            for (const [name, text] of TECHNIQUE_GLOSSARY) assert(text.length >= 40, `glossary entry for ${name} is too short`);
+        },
+
         testOneTechniqueListOrderedEasiestFirst() {
             const ranks = HINT_CASCADE.map(({ tier }) => HINT_TIER_RANK[tier]);
             assert(ranks.every(Number.isInteger), "A technique has an unknown tier");
