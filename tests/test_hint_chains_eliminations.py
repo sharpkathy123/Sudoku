@@ -63,7 +63,7 @@ def main():
                 // (recomputing fresh every call, no memory of prior
                 // eliminations) has nothing else to fall back to and must
                 // repeat the same hint forever; the fix should move on.
-                for (let attempt = 0; attempt < 60; attempt++) {
+                for (let attempt = 0; attempt < 150; attempt++) {
                     const diff = ['medium', 'hard', 'expert'][attempt % 3];
                     const res = await createNewPuzzleAsync(diff);
                     const sol = res.solution;
@@ -93,15 +93,16 @@ def main():
                         });
 
                         // Hint i must be the ONLY thing fireable on the raw
-                        // grid -- otherwise pre-fix code could stumble onto
-                        // some unrelated already-fireable technique next
-                        // call for a completely different reason, passing
-                        // this test without the fix doing anything.
+                        // grid. If any other technique fires, even one aimed
+                        // at the same cell (an XY-Wing whose pivot is the
+                        // Naked Triple's first cell, say), the right next
+                        // press after level 3 is that unseen step, not a
+                        // repeat (R5: easiest step not yet shown), so the
+                        // board can't test the repeat.
                         let onlyThingFireable = true;
                         for (let k = 0; k < HINT_CASCADE.length; k++) {
                             if (k === firstIdx) continue;
-                            const alt = HINT_CASCADE[k].fn(grid, candGrid, sol);
-                            if (alt && (alt.r !== firstHint.r || alt.c !== firstHint.c)) {
+                            if (HINT_CASCADE[k].fn(grid, candGrid, sol)) {
                                 onlyThingFireable = false;
                                 break;
                             }
@@ -164,7 +165,7 @@ def main():
                         };
                     }
                 }
-                return { error: 'no puzzle found with a chained elimination dependency in 60 attempts' };
+                return { error: 'no puzzle found with a chained elimination dependency in 150 attempts' };
             }"""
         )
 
