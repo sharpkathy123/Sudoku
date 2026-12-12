@@ -41,13 +41,13 @@ something none of these cover.
 |----|-------------|--------|
 | R1 | Every puzzle is fair and is what it says it is | ⚠️ by design |
 | R2 | The board does only what the player did | ✅ |
-| R3 | The player's work is never lost unless they choose to lose it | ❌ in part |
+| R3 | The player's work is never lost unless they choose to lose it | ✅ |
 | R4 | Every hint is true, and true on the board the player sees | ✅ |
 | R5 | Hint always moves the player forward, easiest step first | ✅ |
-| R6 | The game teaches, not only tells | ❌ in part |
+| R6 | The game teaches, not only tells | ✅ |
 | R7 | The game works anywhere, offline included | ✅ |
-| R8 | Everyone can play it, by touch, keyboard or screen reader | ❌ in part |
-| R9 | The screen stays clear and calm, through to the win | ❌ in part |
+| R8 | Everyone can play it, by touch, keyboard or screen reader | ✅ |
+| R9 | The screen stays clear and calm, through to the win | ✅ |
 
 How the earlier list maps to this one: R1 is the old R1–R3; R2 is the old
 R4 and R5; R3 is the old R6–R8; R4 is the old R9 and R10; R5 is the old
@@ -121,7 +121,7 @@ Tests: `test_only_correct_digits_land.py`,
 
 History: items 10, 11.
 
-### R3. The player's work is never lost unless they choose to lose it — ❌ in part
+### R3. The player's work is never lost unless they choose to lose it — ✅
 
 - Leaving and coming back restores the game exactly: the puzzle, answer
   key, placed digits, pencil marks, level and Guard Pencil setting.
@@ -135,30 +135,23 @@ History: items 10, 11.
   or the level menu, so nothing the player enters can be thrown away when
   the new puzzle appears.
 
-Met: saving and resuming, damaged saves, and confirmation for the N, R and
-C shortcuts.
-
-Not met:
-
-- Tapping New Game twice quickly ends the first generation early and
-  unlocks the old board while the second puzzle is still being made.
-  Changing the level menu during generation does the same. Anything
-  entered then is lost when the new puzzle appears.
-- The lock during generation only blocks taps. Digit keys still reach the
-  old board.
-- Tapping the New Game or Restart button doesn't ask for confirmation,
-  even when the board has progress. This was a deliberate trade-off, but
-  it's still an open question.
+Met. While a new puzzle is being made, the board, the number pad and the
+board's buttons (Restart, Clear Pencil Marks, Highlight Fullest,
+Auto-Pencil, Hint) take no input of any kind: taps, digit and arrow keys,
+and letter shortcuts. A second New Game or a level change while one is
+being made takes over, and the board stays locked until the newest puzzle
+is on it. New Game, Restart and Clear Pencil Marks ask first whenever they
+would throw something away, whether tapped or pressed as a shortcut
+(shortcuts always ask), and so does changing the level when the board has
+progress. With nothing to lose, a tap acts straight away.
 
 Tests: `test_resume_restores_board_exactly.py`,
 `testDamagedSavesAreRejected`, `testStatePersistence`,
 `test_corrupted_save_recovery.py`, `test_resume_no_spurious_glow.py`,
-`test_destructive_shortcuts_confirm.py`. No test yet for input during
-generation; a fix should come with a browser test that taps New Game
-twice, changes the level and types digits while a Hard puzzle is being
-made.
+`test_destructive_shortcuts_confirm.py`,
+`test_no_input_while_generating.py`.
 
-History: items 10, 13.
+History: items 10, 13, 18.
 
 ## Hints
 
@@ -227,7 +220,7 @@ Tests: `testHintsGoEasiestFirstAndAlwaysFinish`,
 
 History: items 8, 10, 13, 14, 16, 17.
 
-### R6. The game teaches, not only tells — ❌ in part
+### R6. The game teaches, not only tells — ✅
 
 A player can learn Sudoku, and each technique, from inside the game.
 
@@ -238,21 +231,25 @@ A player can learn Sudoku, and each technique, from inside the game.
 - New players start on Easy.
 - A first-time player can find out the rules and what Pencil Mode, Guard
   Pencil, Auto-Pencil and Hint do, and what each technique name means.
+- Level 2 explains why the step works for this board, naming the real
+  digit and the rows, columns or boxes involved, and leaves the cells to
+  change for level 3.
 
-Met: the three levels, and starting on Easy.
+Met. Level 2 of every technique now explains the step in terms of this
+board (for example, for a Pointing Pair: "In Box 4, every cell that can
+still be 7 is in Row 5. The box needs a 7, so wherever it goes, Row 5's 7
+is inside Box 4. What does that tell you about 7 in the rest of Row 5?").
+How to Play (the button, or "?") gives the rules, how rows, columns and
+boxes are numbered, what every control does, and a glossary of every
+technique name a hint can show.
 
-Not met:
+Tests: `testHintWordingMatchesTheMove` (now also checks level 2 of every
+hint met in the whole-puzzle play-throughs),
+`testEveryTechniqueExplainsItselfAtLevelTwo` (each elimination technique on
+a board set up for it), `testGlossaryCoversEveryTechnique`,
+`test_hint_curriculum_wording.py`, `test_how_to_play.py`.
 
-- Level 2 is still generic textbook wording for the multi-cell techniques
-  (Naked Pair or Triple, Pointing, Claiming, X-Wing, Unique Rectangle). See
-  Part 2, item 10, "Still open: hint curriculum".
-- There's no explanation of the rules or the controls for a first-time
-  player, and no glossary of techniques.
-
-Tests: `testHintWordingMatchesTheMove`, `test_hint_curriculum_wording.py`.
-No tests yet for the gaps above.
-
-History: items 7, 8, 10, 13, 16.
+History: items 7, 8, 10, 13, 16, 18.
 
 ## Platform
 
@@ -267,35 +264,35 @@ Tests: `test_offline_playability.py`, `test_app_icon.py`,
 
 History: item 1.
 
-### R8. Everyone can play it, by touch, keyboard or screen reader — ❌ in part
+### R8. Everyone can play it, by touch, keyboard or screen reader — ✅
 
 - Every control can be reached and used by keyboard, and has a shortcut.
 - Focus is always visible and stays where the player expects.
 - Each cell and control announces its value and state correctly.
-- Contrast and touch-target sizes meet common accessibility guidelines.
+- Text meets WCAG AA contrast (4.5:1, or 3:1 for large text) on every
+  background it can sit on, highlights included, and every control and
+  cell is at least 24 by 24 pixels (WCAG 2.2 AA). The 44-pixel size often
+  suggested for phones can't be met: nine cells or number tiles across a
+  320-pixel screen leave about 30 pixels each.
 
-Met: keyboard operation and focus.
-
-Not met:
-
-- After resuming a game saved with Guard Pencil off, the Guard Pencil
-  button still tells screen readers it's on, because resuming updates its
-  text but not its pressed state.
-- The board grid has no row structure for screen readers.
-- Contrast of some borders and pencil marks isn't checked.
-- Touch targets can be smaller than 44px on the narrowest screens.
+Met. Guard Pencil and Pencil Mode tell screen readers their real state,
+also after resuming. Each cell announces its digit or its pencil marks and
+whether it's selected, and the board is read as nine rows of nine. Each
+number tile says whether it enters a digit or a pencil mark. Soft text and
+pencil-mark colors were darkened to meet contrast.
 
 Tests: `test_keyboard_accessibility.py`, `test_keyboard_shortcuts.py`,
 `test_board_shortcut.py`, `test_all_buttons_tab_reachable.py`,
 `test_keyboard_focus_stays_visible.py`, `test_tap_sets_real_focus.py`,
 `test_digit_key_keeps_board_focus.py`,
 `test_roving_tabindex_follows_click.py`,
-`test_pencil_toggle_keeps_selection_visible.py`. No tests yet for the
-gaps above.
+`test_pencil_toggle_keeps_selection_visible.py`,
+`test_screen_reader_state.py`, `test_targets_and_contrast.py`,
+`test_how_to_play.py`.
 
-History: item 10 (accessibility).
+History: items 10 (accessibility), 18.
 
-### R9. The screen stays clear and calm, through to the win — ❌ in part
+### R9. The screen stays clear and calm, through to the win — ✅
 
 - The board uses most of the screen, and the hint text and board are
   visible together.
@@ -306,18 +303,18 @@ History: item 10 (accessibility).
 - A win gives one clear signal, keeps the controls working, and shows an
   obvious next step such as a new puzzle.
 
-Met: everything but the win.
-
-Not met: on a win, confetti, a banner and board glow all fire at once, and
-the banner can cover the controls.
+Met. A win now gives one calm signal: the status line says the puzzle is
+complete, the board glows once (not at all with reduced motion), and a
+panel under the board offers Play Another Puzzle. Nothing is laid over the
+page, so every control stays visible and working.
 
 Tests: `test_board_uses_available_space.py`,
 `test_hint_and_board_both_visible.py`, `test_status_height_stable.py`,
 `test_visual_overhaul_colors_and_motion.py`,
 `test_glow_visible_under_reduced_motion.py`, `test_tap_stops_glow.py`,
-`test_deselect_on_outside_tap.py`. No test yet for the win.
+`test_deselect_on_outside_tap.py`, `test_win_is_calm.py`.
 
-History: item 10 ("Win-state polish").
+History: items 10 ("Win-state polish"), 18.
 
 ---
 
@@ -1806,3 +1803,54 @@ puzzles per player style (marks kept up to date; no marks, crossing off
 only when asked; marks in the top three rows only; marks that sometimes
 lose an answer), 11,063 presses in all: no problems against the hint requirements (now R4 to R6),
 Hint asked for a step to be made 207 times, and every puzzle finished.
+
+## 18. Fixing the partly met requirements (R3, R6, R8, R9) — ✅ Fixed
+
+**Problem:** four of the nine requirements were only partly met.
+
+- R3: a second New Game tap, or a level change, while a puzzle was being
+  made unlocked the old board early, and digit keys reached it anyway.
+  Tapped New Game and Restart never asked before throwing progress away.
+- R6: level 2 of the multi-cell techniques was generic ("all possible
+  locations for a key digit align strictly on Row 5"), and there was no
+  explanation of the rules, the controls or the technique names.
+- R8: Guard Pencil told screen readers it was on after resuming a game
+  saved with it off; cells didn't announce their pencil marks; the board
+  had no rows for screen readers; some soft text and pencil marks on
+  highlighted cells were below 4.5:1 contrast.
+- R9: a win fired confetti, a banner and a board glow at once, and the
+  banner was fixed over the page, where it could cover the controls.
+
+**Fix:**
+
+1. **R3.** `generateAndShowPuzzle()` makes and shows every new puzzle. Each
+   call takes a number; only the newest call's puzzle is shown, and the
+   board stays locked until it is. `setBoardInteractive()` makes the board
+   and number pad inert and switches off the board's buttons, and every
+   input handler also checks `puzzleGenerating`. `confirmLosingProgress()`
+   asks before a tapped New Game, Restart or Clear Pencil Marks only when
+   something would be lost; the level menu asks the same way and goes back
+   to the old level if the player says no.
+2. **R6.** Every technique's level 2 was rewritten to reason about this
+   board with its real digit and units, often ending on the question that
+   leads to level 3. How to Play is a dialog with the rules, the numbering,
+   the controls and `TECHNIQUE_GLOSSARY`. `secondLevelProblem()` is the
+   in-page check for level 2.
+3. **R8.** Resuming sets Guard Pencil's pressed state. A `MutationObserver`
+   keeps each cell's label up to date (digit, pencil marks, selected), and
+   `buildBoardRowsForScreenReaders()` adds nine rows. `--text-soft` and
+   `--pencil-highlight` were darkened. Targets are checked at the WCAG 2.2
+   AA 24-pixel size, because 44 pixels can't fit nine across a 320-pixel
+   screen.
+4. **R9.** The overlay and confetti are gone. `onWin()` sets the status
+   line, glows the board once, and shows `#winPanel` with Play Another
+   Puzzle in the page flow under the board.
+5. **R2.** A fresh board no longer glows for a row, column, box or digit
+   that happened to come complete (all nine given); `buildBoard()` records
+   it silently. `test_corrupted_save_recovery.py` caught this once on a
+   puzzle with all nine of one digit given.
+
+**Verification:** in-page suite 28/28. New browser tests
+`test_no_input_while_generating.py`, `test_screen_reader_state.py`,
+`test_targets_and_contrast.py`, `test_win_is_calm.py` and
+`test_how_to_play.py`, run with the rest in the GitHub check.
