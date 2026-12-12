@@ -105,7 +105,16 @@ Serve the folder with any static file server (for example `python3 -m http.serve
 ## 🧪 Tests
 
 ### In-page tests
-Serve the folder as above and open `index.html?test`. The page runs its own suite (puzzle generation and uniqueness, saving and resuming, and the hint engine, including whole puzzles played to the end with Hint alone) and prints pass or fail for each test in an overlay and the browser console. Nothing needs installing.
+Open **https://sharpkathy123.github.io/Sudoku/index.html?test** in any browser. On an iPhone or iPad, use Safari, because the Home Screen app has no address bar. To test a pull request's test copy, add `index.html?test` to its address, for example https://sharpkathy123.github.io/Sudoku/test-env/pr-22/index.html?test. On your own computer, serve the folder as above and open `index.html?test`.
+
+The page plays normally and also runs its own suite, printing pass or fail for each test in an overlay and the browser console. Nothing needs installing, and a game you have saved in that browser is put back afterwards.
+
+**What it runs:** the 29 tests built into `index.html`, which call the game's own functions directly. They cover:
+* **Puzzles:** every puzzle has exactly one solution that matches its answer key, meets its level, and answer keys vary from game to game.
+* **Saving:** a game saves and resumes, and a damaged or impossible save is thrown away instead of loaded.
+* **Hints:** every hint is true on the board you see, the easiest step comes first, each level has the right wording, and the answer waits for level 3. Whole puzzles are played to the end with Hint alone, by players who use pencil marks in different ways.
+
+**Why it's limited:** because it runs inside the page by calling functions, it can't act like a player. It can't tap or type, follow where keyboard focus goes, measure the layout at different window sizes, reload the page or go offline. The browser tests below check all of that. They need Python and Playwright, so they run in the GitHub check rather than on a phone or tablet.
 
 ### Browser tests
 The Python scripts in `tests/` drive the real page with Playwright: taps, keys, reloads, layout and offline mode. To run them yourself:
