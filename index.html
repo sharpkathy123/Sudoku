@@ -80,7 +80,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // session, never to reappear until a full page reload.
     const buildInfo = document.getElementById('buildInfo');
     if (buildInfo) {
-        buildInfo.style.cssText = 'font-size: 10px; color: #9ca3af; margin-top: 2px; margin-bottom: 8px; font-family: monospace; text-align: center;';
+        buildInfo.style.cssText = 'font-size: 10px; color: #4b5563; margin-top: 2px; margin-bottom: 8px; font-family: monospace; text-align: center;';
 
         const modDate = new Date(document.lastModified);
         const dateStr = modDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -195,9 +195,11 @@ window.addEventListener('DOMContentLoaded', () => {
     --border-strong: #334155;
     --border-light: #cbd5e1;
     --text-dark: #1e293b;
-    --text-soft: #64748b;
+    /* Secondary text and pencil marks. #64748b fell below 4.5:1 on the
+       violet hint and pale highlight fills (REQUIREMENTS.md R8). */
+    --text-soft: #475569;
     --highlight-cell: #fef9c3;
-    --pencil-highlight: #b45309;
+    --pencil-highlight: #92400e;
     --highlight-fullest-bg: #ccfbf1;
     --highlight-fullest-outline: #0d9488;
     --hint-trace-bg: #ddd6fe;
@@ -485,6 +487,17 @@ h1 {
     opacity: 0.55;
 }
 
+/* Row elements that exist only to give the board rows for screen readers
+   (see buildBoardRowsForScreenReaders()). Kept in the accessibility tree,
+   so not display: none, but take no space. */
+.sr-rows {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
 /* Buttons that act on the board are switched off while a new puzzle is
    being made (REQUIREMENTS.md R3). */
 button:disabled {
@@ -730,6 +743,7 @@ button:disabled {
         <div class="number-bar" id="numberBar"></div>
     </div>
 
+    <div id="boardRows" class="sr-rows"></div>
     <div class="board" id="board" role="grid" aria-label="Sudoku board" title="Keyboard shortcut: B jumps here from any button"></div>
 
     <canvas id="confettiCanvas" aria-hidden="true"></canvas>
@@ -1539,13 +1553,63 @@ function keepFocusOnSelectedCell() {
 // cell "is" (its position, and whether it's given/empty/player-filled)
 // has to be announced in text, since sighted play reads it straight off
 // the rendered digit and cell styling.
+// What a screen reader says for a cell: where it is, its digit, and its
+// pencil marks, so a player who can't see the board hears what a sighted
+// player sees (REQUIREMENTS.md R8). Kept up to date by the observer below,
+// whatever changes the cell.
 function updateCellAriaLabel(cell) {
     const r = parseInt(cell.dataset.row, 10);
     const c = parseInt(cell.dataset.col, 10);
+    if (Number.isNaN(r) || Number.isNaN(c) || !givenMask[r]) return;
     const boxNum = Math.floor(r / 3) * 3 + Math.floor(c / 3) + 1;
-    const val = cell.querySelector(".cell-value").textContent.trim();
-    const state = !val ? "empty" : (givenMask[r][c] ? `given ${val}` : `you entered ${val}`);
-    cell.setAttribute("aria-label", `Row ${r + 1}, column ${c + 1}, box ${boxNum}, ${state}`);
+    const valueEl = cell.querySelector(".cell-value");
+    const val = valueEl ? valueEl.textContent.trim() : "";
+    let state = !val ? "empty" : (givenMask[r][c] ? `given ${val}` : `you entered ${val}`);
+    if (!val && cell._pencilDigits) {
+        const marks = [];
+        for (let n = 1; n <= 9; n++) if (cell._pencilDigits[n].classList.contains("active")) marks.push(n);
+        if (marks.length) state += `, pencil marks ${marks.join(", ")}`;
+    }
+    const label = `Row ${r + 1}, column ${c + 1}, box ${boxNum}, ${state}`;
+    if (cell.getAttribute("aria-label") !== label) cell.setAttribute("aria-label", label);
+    const selected = String(cell.classList.contains("selected"));
+    if (cell.getAttribute("aria-selected") !== selected) cell.setAttribute("aria-selected", selected);
+}
+
+// Any change to a cell's digit, its pencil marks or its selection updates
+// what it announces.
+new MutationObserver(mutations => {
+    const cells = new Set();
+    for (const m of mutations) {
+        const node = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+        const cell = node && node.closest ? node.closest(".cell") : null;
+        if (cell) cells.add(cell);
+    }
+    cells.forEach(updateCellAriaLabel);
+}).observe(board, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true, characterData: true });
+
+// The board's rows for screen readers. The cells stay direct children of
+// the board (the layout and all the code index board.children[r * 9 + c]),
+// so nine row elements claim them with aria-owns and the grid claims the
+// rows: a screen reader then reads a 9 by 9 table of rows and cells.
+function buildBoardRowsForScreenReaders() {
+    const holder = document.getElementById("boardRows");
+    holder.innerHTML = "";
+    const rowIds = [];
+    for (let r = 0; r < 9; r++) {
+        const row = document.createElement("div");
+        row.id = `board-row-${r}`;
+        row.setAttribute("role", "row");
+        row.setAttribute("aria-rowindex", String(r + 1));
+        const cellIds = [];
+        for (let c = 0; c < 9; c++) cellIds.push(`cell-${r}-${c}`);
+        row.setAttribute("aria-owns", cellIds.join(" "));
+        holder.appendChild(row);
+        rowIds.push(row.id);
+    }
+    board.setAttribute("aria-owns", rowIds.join(" "));
+    board.setAttribute("aria-rowcount", "9");
+    board.setAttribute("aria-colcount", "9");
 }
 
 // Arrow-key navigation across the board, with a roving tabindex (only the
@@ -1678,6 +1742,8 @@ function buildBoard() {
             // so keyboard users don't have to tab through 81 stops to
             // reach the board or move within it.
             cell.setAttribute("role", "gridcell");
+            cell.id = `cell-${r}-${c}`;
+            cell.setAttribute("aria-colindex", String(c + 1));
             cell.tabIndex = (r === 0 && c === 0) ? 0 : -1;
             updateCellAriaLabel(cell);
 
@@ -1686,6 +1752,7 @@ function buildBoard() {
         }
     }
     checkAndBoldCompletedNumbers();
+    buildBoardRowsForScreenReaders();
     winMessage.textContent = "";
 }
 
@@ -1789,6 +1856,7 @@ function loadSavedGameState() {
             guardNotesMode = state.guardNotesMode;
             guardNotesToggle.textContent = `Guard Pencil: ${guardNotesMode ? "ON" : "OFF"} (G)`;
             guardNotesToggle.classList.toggle("active", guardNotesMode);
+            guardNotesToggle.setAttribute("aria-pressed", String(guardNotesMode));
         }
 
         buildBoard();
@@ -2037,6 +2105,8 @@ function updateNumberTileStyles() {
         const isCompleted = placements[n] && placements[n].length === 9;
         tile.className = `number-tile ${pencilMode ? "pencil" : "ink"}${isCompleted ? " completed-number" : ""}`;
         if (n === selectedNumber) tile.classList.add("selected");
+        // Says what a press will do, as the tile's look does (R8).
+        tile.setAttribute("aria-label", `${pencilMode ? "Pencil mark" : "Enter"} ${n}${isCompleted ? ", all nine placed" : ""}`);
     });
 }
 
