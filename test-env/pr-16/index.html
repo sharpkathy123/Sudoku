@@ -200,9 +200,9 @@ window.addEventListener('DOMContentLoaded', () => {
     --pencil-highlight: #b45309;
     --highlight-fullest-bg: #ccfbf1;
     --highlight-fullest-outline: #0d9488;
-    --hint-trace-bg: #ede9fe;
+    --hint-trace-bg: #ddd6fe;
     --hint-trace-outline: #7c3aed;
-    --hint-unit-bg: #f5f3ff;
+    --hint-unit-bg: #ede9fe;
     --wrong-bg: #fee2e2;
 
     /* Sized to fill nearly all of the available viewport width (not a
@@ -537,8 +537,12 @@ h1 {
 }
 
 /* The row, column or box a placement hint is reasoning about (see
-   hintUnitCells): the palest tint of the hint-trace violet, declared before
-   the same-number and hint-trace rules so both still win over it. */
+   hintUnitCells): a lighter tint of the hint-trace violet, declared before
+   the same-number and hint-trace rules so both still win over it. It used
+   to be #f5f3ff, which on a phone or tablet was too close to white (and to
+   the given cells' own tint) to see, so the shaded row read as unshaded;
+   the hint's own cell is a step darker (#ddd6fe) plus its outline, so the
+   two still read as different. */
 .cell.hint-unit {
     background: var(--hint-unit-bg) !important;
 }
