@@ -27,7 +27,7 @@ A clean, responsive Sudoku web application optimized for mobile devices (iOS/And
 
 ## 💡 How Hints Work
 
-Each press of **Hint (H)** shows one more level for the same step:
+Each press of **Hint (H)** shows one more level for the same step, labeled "Hint 1 of 3" to "Hint 3 of 3":
 
 1. **Level 1** names the technique and where to look, without giving away the cell for scanning techniques.
 2. **Level 2** explains the reasoning.
@@ -37,7 +37,9 @@ The board marks the hint's own cells and shades the row, column or box the hint 
 
 **Hints hold on what you can see.** A hint reasons from your own pencil marks in cells where you have some, and from the plain candidates (what Auto-Pencil would fill in) in cells where you don't. Turning Auto-Pencil on doesn't change or remove a correct hint. Hint never asks you to remove a candidate that's already gone from your marks.
 
-* **Building on earlier hints:** If the only next step depends on a candidate an earlier hint ruled out, and that candidate is still showing on your board, the hint names the earlier step, for example "This builds on an earlier hint: the X-Wing that ruled out 3 in Row 7, Column 2."
+**Showing a step isn't making it.** Hint never assumes you made a step just because it showed it to you. A removal counts only once it's gone from your own pencil marks.
+
+* **When a step needs making first:** If you've seen every step your board shows and the next one needs a candidate crossed off, Hint shows that step again and tells you what to cross off (Auto-Pencil can fill the marks in first). Once you've crossed it off, the next press moves on.
 * **Pencil Mark Check:** If your marks in a cell have lost that cell's real answer, Hint points that out first instead of reasoning from those marks.
 * **Easiest first:** Techniques are tried in the order a person would use them, with the same list the difficulty rater uses:
   1. **Full House**, **Cross-Hatching / Hidden Single** and **Naked Single**
