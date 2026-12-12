@@ -2480,7 +2480,9 @@ function findNakedSingle(candGrid, grid, skip = null) {
                     ? `All digits except ${val} are already present across Row ${r+1}, Column ${c+1}, or Box ${boxNum}. Place ${val} here!`
                     : `Your pencil marks leave only ${val} in Row ${r+1}, Column ${c+1}. Place ${val} here!`;
 
-                return { r, c, val, method: "Naked Single", tier: "easy", tier1, tier2, tier3 };
+                // The box is shaded from level 2, where the wording first names it.
+                const unitCells = ALL_UNITS.find(u => u.kind === "box" && u.index === boxNum - 1).cells;
+                return { r, c, val, method: "Naked Single", tier: "easy", unitCells, unitLevel: 2, tier1, tier2, tier3 };
             }
         }
     }
@@ -2964,10 +2966,6 @@ function showHint() {
         return;
     }
 
-    if (selectedCell) selectedCell.classList.remove("selected");
-    selectedNumber = null;
-    clearNumberHighlights();
-
     const currentGrid = getCurrentGrid();
     // Hints reason only from what the player can see: their own pencil
     // marks where a cell has some, the plain candidates where it doesn't
@@ -2987,37 +2985,6 @@ function showHint() {
     const { r, c, tier1, tier2, tier3, method, highlightCells, unitCells } = hint;
     const cell = board.children[r * 9 + c];
 
-    // onCellClick (run via moveSelectionAndFocusTo, which also moves real
-    // keyboard focus onto this cell -- see its comment above -- so that
-    // reaching Hint by Tab, not just by tapping it, leaves the *cell* both
-    // visibly and actually selected/focused rather than leaving real focus
-    // stranded on the Hint button while only the cell looks selected)
-    // clears every cell's highlight classes as part of selecting the
-    // primary cell, so it must run BEFORE the hint's own highlights are
-    // applied below — marking every cell the hint actually refers to (not
-    // just the first one) is the whole point here (see REQUIREMENTS.md item
-    // 8). The marker itself, "hint-trace", is a separate class from
-    // Highlight Fullest's "highlight-least" — different concept, different
-    // color — and clearNumberHighlights() (which onCellClick() just ran)
-    // deliberately doesn't touch it, so it survives clicking the cell to
-    // act on the hint instead of vanishing right when it's needed most.
-    moveSelectionAndFocusTo(cell);
-
-    clearHintTrace();
-    const cellsToHighlight = highlightCells && highlightCells.length ? highlightCells : [{ r, c }];
-    cellsToHighlight.forEach(({ r: hr, c: hc }) => {
-        const hCell = board.children[hr * 9 + hc];
-        hCell.classList.add("hint-trace", "glow");
-        setTimeout(() => hCell.classList.remove("glow"), 2000);
-    });
-    hintTraceCells = cellsToHighlight;
-    hintTraceTarget = { r, c };
-
-    const unitToShade = (unitCells || []).filter(({ r: ur, c: uc }) =>
-        !cellsToHighlight.some(({ r: hr, c: hc }) => hr === ur && hc === uc));
-    unitToShade.forEach(({ r: ur, c: uc }) => board.children[ur * 9 + uc].classList.add("hint-unit"));
-    hintUnitCells = unitToShade;
-
     const hintKey = hintSeenKey(hint);
     if (currentHintState === hintKey) {
         currentHintLevel = (currentHintLevel % 3) + 1;
@@ -3035,6 +3002,53 @@ function showHint() {
         // as it stands, so a step that needs this elimination shows up only
         // once the player crosses it off (REQUIREMENTS.md R4).
     }
+    const level = currentHintLevel;
+
+    // The answer shows only at level 3, on the board as well as in words
+    // (REQUIREMENTS.md R6). Levels 1 and 2 mark only what their words
+    // point at: the unit to search, once the wording names it, and a
+    // pattern's own cells. Cells outside the pattern that change, and
+    // a placement's own cell, are marked only at level 3. Levels 1 and 2
+    // also leave the player's selection and focus alone, so an outline
+    // doesn't give the answer away. Level 3 selects the cell and moves real keyboard
+    // focus onto it (moveSelectionAndFocusTo, see its comment above), so a
+    // player who reached Hint by Tab can type the answer straight away.
+    // onCellClick (which that runs) clears highlight classes as part of
+    // selecting, so it runs BEFORE the hint's own highlights are applied.
+    // The marker itself, "hint-trace", is a separate class from Highlight
+    // Fullest's "highlight-least", and clearNumberHighlights() deliberately
+    // doesn't touch it, so it survives clicking the cell to act on the hint.
+    if (level === 3) {
+        if (selectedCell) selectedCell.classList.remove("selected");
+        selectedNumber = null;
+        clearNumberHighlights();
+        moveSelectionAndFocusTo(cell);
+    }
+
+    clearHintTrace();
+    const sameCell = (a, b) => a.r === b.r && a.c === b.c;
+    const changedCells = (hint.eliminate || []).map(({ r: er, c: ec }) => ({ r: er, c: ec }));
+    let cellsToHighlight;
+    if (level === 3) {
+        cellsToHighlight = highlightCells && highlightCells.length ? [...highlightCells] : [{ r, c }];
+        changedCells.forEach(p => { if (!cellsToHighlight.some(q => sameCell(p, q))) cellsToHighlight.push(p); });
+    } else {
+        // A pattern's cells, all alike, even one that will change (a Unique
+        // Rectangle's fourth corner): leaving it out would point to it.
+        cellsToHighlight = [...(highlightCells || [])];
+    }
+    cellsToHighlight.forEach(({ r: hr, c: hc }) => {
+        const hCell = board.children[hr * 9 + hc];
+        hCell.classList.add("hint-trace", "glow");
+        setTimeout(() => hCell.classList.remove("glow"), 2000);
+    });
+    hintTraceCells = cellsToHighlight;
+    hintTraceTarget = { r, c };
+
+    const unitShown = level >= (hint.unitLevel || 1) ? (unitCells || []) : [];
+    const unitToShade = unitShown.filter(p => !cellsToHighlight.some(q => sameCell(p, q)));
+    unitToShade.forEach(({ r: ur, c: uc }) => board.children[ur * 9 + uc].classList.add("hint-unit"));
+    hintUnitCells = unitToShade;
 
     if (currentHintLevel === 1) {
         setStatusText(`💡 Hint 1 of 3 (${method}): ${tier1} (Tap Hint to see more)`);
@@ -3686,6 +3700,32 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
         return null;
     }
 
+    // R6: the answer shows only at level 3. For a placement, levels 1 and 2
+    // never give both the cell and its digit; for a Pencil Mark Check, never
+    // the digit to add back; for an elimination, never a cell to change.
+    function answerShownEarly(h) {
+        if (!h) return null;
+        const namesCellIn = (t, r, c) => new RegExp(`Row ${r + 1}, Col(umn)? ${c + 1}\\b`).test(t);
+        // Numbers that only label a row, column or box aren't digits.
+        const namesDigitIn = (t, d) => new RegExp(`\\b${d}\\b`).test(
+            t.replace(/\b(Rows?|Columns?|Cols?|Box(es)?) \d+(( and|,) \d+)*/g, "").replace(/1 through 9/g, ""));
+        for (const f of ["tier1", "tier2"]) {
+            const t = h[f] || "";
+            const level = f === "tier1" ? "first" : "second";
+            if (h.eliminate) {
+                // A pattern's own cells may be listed (a Unique Rectangle
+                // names all four corners); a cell outside it that changes may not.
+                const inPattern = e => (h.highlightCells || []).some(p => p.r === e.r && p.c === e.c);
+                if (h.eliminate.some(e => !inPattern(e) && namesCellIn(t, e.r, e.c))) return `${level} level gives away a cell to change`;
+            } else if (h.markCheck) {
+                if (namesDigitIn(t, h.val)) return `${level} level gives away the digit to add back`;
+            } else if (namesCellIn(t, h.r, h.c) && namesDigitIn(t, h.val)) {
+                return `${level} level gives away the answer`;
+            }
+        }
+        return null;
+    }
+
     function hintProblemOnBoard(h, grid, cand) {
         if (!h || h.markCheck || h.method === "Direct Reveal") return null;
         const name = (r, c) => `Row ${r + 1}, Column ${c + 1}`;
@@ -3780,6 +3820,8 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                     if (hint.highlightCells && !hint.highlightCells.some(p => p.r === hint.r && p.c === hint.c)) note("wording", `${where}: highlight misses its own cell`);
                     const level2 = secondLevelProblem(hint);
                     if (level2) note("wording", `${where}: ${level2}: ${hint.tier2}`);
+                    const early = answerShownEarly(hint);
+                    if (early) note("wording", `${where}: ${early}`);
                     if (hint.unitCells && !hint.unitCells.some(p => p.r === hint.r && p.c === hint.c)) note("wording", `${where}: shaded unit misses its own cell`);
 
                     if (hint.markCheck) {
@@ -3968,6 +4010,40 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
         // REQUIREMENTS.md item 13: every Full House / Hidden Single /
         // Cross-Hatching hint carries the cells of the unit its wording
         // names, so the board can shade that unit, and the target is in it.
+        // R6: the answer shows only at level 3. Every placement step, the
+        // Pencil Mark Check and Direct Reveal, tried on every cell, keep the
+        // cell-and-digit pair (or the digit to add back) out of levels 1 and 2.
+        testHintsKeepTheAnswerForLevelThree() {
+            const full = Array.from({ length: 9 }, () => Array(9).fill(0));
+            solveSudoku(full);
+            const problems = [];
+            for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+                const grid = deepCopyGrid(full);
+                grid[r][c] = 0;
+                const cand = getCandidatesGridPure(grid);
+                const hints = [
+                    findFullHouse(grid, cand, full),
+                    findHiddenSingle(cand, grid),
+                    findNakedSingle(cand, grid),
+                    pencilMarkCheckHint({ r, c, digit: full[r][c] }),
+                    findDirectRevealFallback(grid, full)
+                ];
+                for (const h of hints) {
+                    if (!h) { problems.push(`Row ${r + 1}, Column ${c + 1}: a step didn't fire`); continue; }
+                    const p = answerShownEarly(h);
+                    if (p) problems.push(`${h.method} at Row ${r + 1}, Column ${c + 1}: ${p}`);
+                }
+            }
+            // The check itself catches a hint that gives the answer early.
+            assert(answerShownEarly({ r: 2, c: 4, val: 6, tier1: "Look at Box 2.", tier2: "Place 6 in Row 3, Column 5." }),
+                "The check missed a second level that gives the answer");
+            assert(answerShownEarly({ r: 0, c: 0, val: 4, markCheck: true, tier1: "x", tier2: "Add 4 back." }),
+                "The check missed a mark check that gives the digit early");
+            assert(answerShownEarly({ r: 0, c: 0, eliminate: [{ r: 3, c: 3, digits: [2] }], tier1: "Remove 2 from Row 4, Column 4.", tier2: "x" }),
+                "The check missed an elimination that gives a cell to change early");
+            assert(problems.length === 0, problems.slice(0, 5).join("; "));
+        },
+
         async testPlacementHintsCarryTheirUnit() {
             for (let i = 0; i < 4; i++) {
                 const res = await createNewPuzzleAsync("medium");
@@ -4335,9 +4411,11 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                 if (hint.method !== name) problems.push(`${name}: set-up board gave ${hint.method}`);
                 const p = secondLevelProblem(hint);
                 if (p) problems.push(`${hint.method}: ${p}: "${hint.tier2}"`);
+                const early = answerShownEarly(hint);
+                if (early) problems.push(`${hint.method}: ${early}`);
             }
             const reveal = findDirectRevealFallback(Array.from({ length: 9 }, () => Array(9).fill(0)), sol);
-            const rp = secondLevelProblem(reveal);
+            const rp = secondLevelProblem(reveal) || answerShownEarly(reveal);
             if (rp) problems.push(`Direct Reveal: ${rp}`);
             assert(problems.length === 0, problems.join("; "));
         },
