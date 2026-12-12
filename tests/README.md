@@ -9,9 +9,10 @@ interacts with the page: actual pixel output, real offline network
 conditions, or a sequence of clicks producing the right DOM state.
 That's what the scripts here are for.
 
-Every test here started as a script written to verify one specific
+Most tests here started as a script written to verify one specific
 bug fix. They're kept as standalone, runnable regression tests so the
-same bug can't silently come back.
+same bug can't silently come back. `REQUIREMENTS.md` (Part 1) lists which
+tests, here and in the in-page suite, check each requirement.
 
 ## Prerequisites
 
@@ -195,7 +196,24 @@ with specifics and exits 1 on failure.
   rating already requires this kind of chaining to be solvable by pure
   logic at Hard/Expert.
 
+- **`test_only_correct_digits_land.py`** (requirement R4) — a wrong
+  digit typed into an empty cell, or any digit typed into a given cell,
+  leaves the cell unchanged; the correct digit lands.
+- **`test_placement_updates_pencil_marks.py`** (requirement R5) — after
+  Auto-Pencil, pressing Hint through all three levels changes no marks;
+  placing a correct digit clears that cell's marks and removes the digit
+  from its row, column and box and nowhere else; with Guard Pencil on, a
+  clashing mark is refused.
+- **`test_resume_restores_board_exactly.py`** (requirement R6) — after
+  placing a digit, adding a pencil mark and turning Guard Pencil off, a
+  reload brings back the same puzzle, answer key, digits, marks,
+  difficulty and Guard Pencil setting.
+
 ## Adding a new one
+
+Start from the requirement in `REQUIREMENTS.md` that the problem breaks,
+and test the requirement, not only the one case that was reported. Then
+add the test's name under that requirement.
 
 When you fix a bug that the in-page `?test` suite couldn't have
 caught (anything needing real rendering, real network conditions, or

@@ -1,16 +1,360 @@
 # Requirements
 
-This is the durable source of truth for what this Sudoku app is supposed to
-do, separate from `README.md` (user-facing feature copy). `README.md`
-previously listed several hint techniques and an offline-support claim that
-didn't actually exist; both have since been implemented to match (see items
-1–8 below) and the README corrected. Each item below has a verification
-status. Where a requirement is enforced by an automated test, the test name
-is given so a future change that breaks the requirement gets caught, not
-just described.
+This file is the source of truth for what this Sudoku app must do.
+`README.md` is the player-facing feature list; this file is what the code
+and tests are held to.
 
-Status legend: ✅ Met and verified · ⚠️ Met most of the time (bounded,
-probabilistic) · ❌ Not currently met.
+It has two parts:
+
+- **Part 1: Requirements** states each requirement once, as a principle
+  about the player's experience, not as a list of past bugs. Each one has
+  what it means in practice, the tests that check it, and its status.
+- **Part 2: Change history** keeps the original numbered items 1–15, which
+  record how each problem was found and fixed. Code comments that say
+  "REQUIREMENTS.md item N" point there, so those numbers stay as they are.
+
+When a new problem turns up, first find the requirement it breaks. If a
+requirement already covers it, fix the code and, if no test caught it,
+strengthen that requirement's test so the whole class of problem is
+caught, not only this instance. Add a new requirement only for something
+none of these cover.
+
+Status legend: ✅ Met and tested · ⚠️ Met in part, or met most of the time
+by design · ❌ Not met yet.
+
+Where tests live:
+
+- **In-page tests** run in the browser at `index.html?test` and print a
+  pass or fail line per test. They check the puzzle and hint logic
+  directly, and need nothing installed.
+- **Browser tests** are the Python Playwright scripts in `tests/` (see
+  `tests/README.md`). They drive the real page: taps, keys, reloads,
+  layout and offline mode.
+
+## Summary
+
+| ID | Requirement | Status |
+|----|-------------|--------|
+| R1 | Every puzzle has exactly one solution, and it's the answer key | ✅ |
+| R2 | Puzzles don't repeat | ✅ |
+| R3 | The difficulty label is honest, and a new puzzle arrives promptly | ⚠️ by design |
+| R4 | Only correct digits land, and a mistake costs nothing | ✅ |
+| R5 | The player's pencil marks only change in ways they can predict | ✅ |
+| R6 | Leaving and coming back restores the game exactly | ✅ |
+| R7 | Losing progress always takes a deliberate action | ⚠️ |
+| R8 | The board never takes input it might lose | ❌ |
+| R9 | Every hint is correct | ✅ |
+| R10 | Every hint can be followed from the board the player sees | ✅ |
+| R11 | Hint always offers the easiest next step and never gets stuck | ✅ |
+| R12 | Every hint is taught in three levels that match the move | ⚠️ |
+| R13 | The game works offline and installs like an app | ✅ |
+| R14 | Everything works by keyboard and screen reader | ❌ in part |
+| R15 | The board and feedback stay visible and calm | ✅ |
+| R16 | A new player can learn the game from inside it | ❌ in part |
+| R17 | Winning feels clear and says what's next | ❌ |
+
+---
+
+## Puzzles
+
+### R1. Every puzzle has exactly one solution, and it's the answer key — ✅
+
+Every puzzle the game hands out, whether generated, drawn from a curated
+seed, or restored from a save, has exactly one solution, and that
+solution is the answer key the game checks digits and builds hints
+against.
+
+This means:
+
+- The givens never break the rules, and each given matches the answer key.
+- The answer key is a full, valid grid.
+- Solving the givens yields exactly one grid, and it equals the answer key.
+- A saved puzzle that turns out to have a second solution is replaced
+  with a fresh one at the same difficulty, and the player is told why.
+
+Tests: `testEveryPuzzleHasOneSolutionMatchingItsAnswerKey` (new: every
+difficulty, every seed and a shuffled copy of every seed),
+`testEasyPuzzlesGenerator`, `testHardSeedPuzzlesValidity`,
+`testExpertSeedPuzzlesValidity`, `testSavedMultiSolutionPuzzleIsDiscarded`.
+
+History: items 2–5, 12, 13.
+
+### R2. Puzzles don't repeat — ✅
+
+Each new puzzle has its own answer grid, not a relabelled or shuffled
+copy of the same few.
+
+Tests: `testAnswerKeysVary` (new), `test_solution_grid_randomness.py`.
+
+History: items 2–5 ("Every generated puzzle used to have the exact same
+solution").
+
+### R3. The difficulty label is honest, and a new puzzle arrives promptly — ⚠️ by design
+
+A puzzle's level means the hardest technique it needs, measured with the
+same technique list the Hint button uses:
+
+- **Easy:** solvable with singles alone.
+- **Medium:** needs at least one medium technique (Naked Pair or Triple,
+  Pointing, Claiming or X-Wing) and nothing harder.
+- **Hard:** needs at least one hard technique (XY-Wing, XYZ-Wing, Unique
+  Rectangle or Swordfish) and nothing harder.
+- **Expert:** can't be finished with the app's techniques alone.
+
+Generation stops after a fixed number of tries rather than keeping the
+player waiting, so now and then a puzzle misses its level by a little.
+That trade-off is deliberate.
+
+Tests: `testEasyPuzzleCalibration`, `testMediumPuzzleCalibration`,
+`testHardPuzzleCalibration`, `testExpertPuzzleCalibration`,
+`testOneTechniqueListOrderedEasiestFirst` (new: hints and the rater
+share one list).
+
+Known gap: Swordfish and XYZ-Wing are rarely what a Hard puzzle needs
+(Part 2, item 10, "Still open: hint curriculum").
+
+History: items 2–5.
+
+## Play
+
+### R4. Only correct digits land, and a mistake costs nothing — ✅
+
+- A wrong digit never lands. The cell flashes and a short message says
+  the digit doesn't belong there.
+- Given cells can't be changed.
+- There's no mistake counter and no penalty, and so no Undo is needed.
+  This is a product decision (Part 2, item 10).
+- A correct digit clears any earlier message about that cell.
+
+Tests: `test_only_correct_digits_land.py` (new),
+`test_wrong_digit_status_message.py`,
+`test_correct_digit_clears_stale_status.py`.
+
+History: items 10, 11.
+
+### R5. The player's pencil marks only change in ways they can predict — ✅
+
+- Auto-Pencil fills only cells with no marks, and leaves the player's own
+  marks alone.
+- Placing a digit clears that cell's marks and removes that digit from
+  its row, column and box, and nowhere else.
+- A filled cell can't take pencil marks.
+- With Guard Pencil on, a mark that clashes with a placed digit is
+  refused.
+- Asking for a hint never changes the player's marks.
+
+Tests: `test_auto_pencil_preserves_notes.py`,
+`test_placement_updates_pencil_marks.py` (new).
+
+History: item 10.
+
+### R6. Leaving and coming back restores the game exactly — ✅
+
+- The puzzle, answer key, placed digits, pencil marks, difficulty and
+  Guard Pencil setting come back exactly as they were.
+- A damaged save is never resumed. The player gets a fresh puzzle instead
+  of a broken board.
+- Resuming doesn't replay effects, such as glow on rows that were already
+  complete.
+
+Tests: `test_resume_restores_board_exactly.py` (new),
+`testDamagedSavesAreRejected` (new), `testStatePersistence`,
+`testSavedMultiSolutionPuzzleIsDiscarded`,
+`test_corrupted_save_recovery.py`, `test_resume_no_spurious_glow.py`.
+
+History: items 10, 13.
+
+### R7. Losing progress always takes a deliberate action — ⚠️
+
+New Game, Restart and Clear Pencil Marks throw away work.
+
+- The keyboard shortcuts for them (N, R and C) ask for confirmation,
+  because a stray key press is easy.
+- Tapping the buttons themselves doesn't ask. This was a deliberate
+  trade-off, but it's still an open question whether a tapped New Game
+  or Restart should confirm when the board has progress.
+
+Tests: `test_destructive_shortcuts_confirm.py`.
+
+History: item 10 (keyboard shortcuts).
+
+### R8. The board never takes input it might lose — ❌
+
+While a new puzzle is generating, the board and number pad are locked,
+and they unlock only when the new puzzle is shown.
+
+Not met: tapping New Game twice quickly ends the first generation early,
+and that unlocks the old board while the second puzzle is still being
+made. Anything the player enters then is thrown away when the new puzzle
+appears. No test yet. A fix would keep the board locked until the newest
+generation finishes, and should come with a browser test.
+
+## Hints
+
+The hint engine reasons from a candidate grid: for each empty cell, the
+digits that are still possible there. Hints use the player's own pencil
+marks for cells that have some, and the engine's own grid for cells that
+don't.
+
+### R9. Every hint is correct — ✅
+
+- A placement hint always names the cell's real answer.
+- An elimination hint never removes a cell's real answer.
+- Hints only reason from a candidate grid that still holds every real
+  answer. When the player's marks have lost one, R10's Pencil Mark Check
+  comes first.
+
+Tests: `testEveryHintIsCorrect` (new: plays one puzzle per level to the
+end with Hint alone, as three kinds of player, and checks every hint),
+`testHintObjectsWellFormed`,
+`test_eliminations_never_contradict_solution.py`.
+
+History: items 7, 8, 11, 12, 15.
+
+### R10. Every hint can be followed from the board the player sees — ✅
+
+- A hint's reasoning holds in the player's own pencil marks. A Naked
+  Single really is the only mark left in that cell; a Hidden Single
+  really is the only spot for that digit in that row, column or box.
+- When a cell's marks have lost its real answer, Hint first says so (a
+  Pencil Mark Check) and doesn't reason from those marks.
+- Cells without marks use the engine's own grid, which keeps every
+  elimination the player has already been shown, also across later
+  placements.
+
+Tests: `testEveryHintFollowsWhatThePlayerSees` (new),
+`testHintsFollowThePlayersPencilMarks`, `testMissingPencilMarkIsPointedOut`,
+`testCorrectPlacementKeepsEliminations`,
+`test_naked_single_wording_matches_reasoning.py`,
+`test_hints_ignore_pencil_marks.py`.
+
+History: items 10, 14, 15.
+
+### R11. Hint always offers the easiest next step and never gets stuck — ✅
+
+- Hint offers the easiest step that applies, using the same technique list
+  as the difficulty rater, ordered easiest first.
+- After a step has been shown in full, the next press moves on to the next
+  easiest step, such as another single, instead of repeating it or jumping
+  to a harder technique.
+- Hint never asks for a step the player has already made, such as
+  crossing off a mark that's already gone.
+- Direct Reveal (just giving one cell's answer) is used only when no
+  technique applies.
+- Pressing Hint alone always finishes a puzzle.
+
+Tests: `testHintsGoEasiestFirstAndAlwaysFinish` (new),
+`testOneTechniqueListOrderedEasiestFirst` (new),
+`testHintMovesOnToNextEasiestSingle`, `testHintSkipsStepsAlreadyInPencilMarks`,
+`test_hint_progresses_past_seen_hints.py`,
+`test_hint_chains_eliminations.py`.
+
+History: items 8, 10, 13, 14.
+
+### R12. Every hint is taught in three levels that match the move — ⚠️
+
+Each press of Hint shows one more level for the same step:
+
+1. Level 1 names the technique and where to look, without giving away the
+   cell for scanning techniques.
+2. Level 2 explains the reasoning.
+3. Level 3 gives the move: the digit and cell to place, or the digit to
+   cross off.
+
+The board marks the hint's own cells, shades the row, column or box the
+hint is about, and selects the target cell. Any claim in the text, such as
+"this leaves 4 in Row 2, Column 5", is true on the board.
+
+Tests: `testHintWordingMatchesTheMove` (new), `testHintObjectsWellFormed`,
+`testPlacementHintsCarryTheirUnit`, `test_hint_curriculum_wording.py`,
+`test_hint_selects_target_cell.py`, `test_hint_trace_persistence.py`.
+
+Known gap: level 2 is still generic textbook wording for the multi-cell
+techniques (Naked Pair or Triple, Pointing, Claiming, X-Wing, Unique
+Rectangle). See Part 2, item 10, "Still open: hint curriculum".
+
+History: items 7, 8, 10, 13.
+
+## Platform
+
+### R13. The game works offline and installs like an app — ✅
+
+Once loaded, the game works with no network, including starting new
+puzzles, and it can be installed to a home screen with its own icon.
+
+Tests: `test_offline_playability.py`, `test_app_icon.py`,
+`test_build_stamp_persists.py`.
+
+History: item 1.
+
+### R14. Everything works by keyboard and screen reader — ❌ in part
+
+- Every control can be reached and used by keyboard, and has a shortcut.
+- Focus is always visible and stays where the player expects.
+- Each cell and control announces its value and state correctly.
+- Contrast and touch-target sizes meet common accessibility guidelines.
+
+Met: keyboard operation and focus.
+
+Not met:
+
+- Contrast of some borders and pencil marks isn't checked.
+- Touch targets can be smaller than 44px on the narrowest screens.
+- The board grid has no row structure for screen readers.
+- After resuming a game saved with Guard Pencil off, the Guard Pencil
+  button still tells screen readers it's on, because resuming updates its
+  text but not its pressed state.
+
+Tests: `test_keyboard_accessibility.py`, `test_keyboard_shortcuts.py`,
+`test_board_shortcut.py`, `test_all_buttons_tab_reachable.py`,
+`test_keyboard_focus_stays_visible.py`, `test_tap_sets_real_focus.py`,
+`test_digit_key_keeps_board_focus.py`,
+`test_roving_tabindex_follows_click.py`,
+`test_pencil_toggle_keeps_selection_visible.py`. No tests yet for the
+gaps above.
+
+History: item 10 (accessibility).
+
+### R15. The board and feedback stay visible and calm — ✅
+
+- The board uses most of the screen, and the hint text and board are
+  visible together.
+- Status messages never push the board around.
+- Highlights use one consistent set of colors, and effects such as glow
+  stop when the player moves on and respect reduced motion settings.
+- Tapping outside the board clears the selection.
+
+Tests: `test_board_uses_available_space.py`,
+`test_hint_and_board_both_visible.py`, `test_status_height_stable.py`,
+`test_visual_overhaul_colors_and_motion.py`,
+`test_glow_visible_under_reduced_motion.py`, `test_tap_stops_glow.py`,
+`test_deselect_on_outside_tap.py`.
+
+History: item 10.
+
+### R16. A new player can learn the game from inside it — ❌ in part
+
+- New players start on Easy. ✅ (`test_hint_curriculum_wording.py`)
+- Hints teach the technique, not only the answer (see R12). ✅
+- Not met: no explanation of the rules, Pencil Mode, Guard Pencil or
+  Hint for a first-time player, and no glossary of techniques.
+
+History: item 10 ("Still open: hint curriculum").
+
+### R17. Winning feels clear and says what's next — ❌
+
+On a win, one clear signal, controls that still work, and an obvious
+next step such as a new puzzle. Not started: today confetti, a banner and
+board glow all fire at once, and the banner can cover the controls.
+
+History: item 10 ("Win-state polish").
+
+---
+
+# Part 2: Change history
+
+These are the original numbered items, kept as written. Code comments
+refer to them by number.
 
 ## 1. Offline play ("Airplane Mode") — ✅ Met (verified with real offline simulation)
 

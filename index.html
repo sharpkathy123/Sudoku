@@ -2720,6 +2720,38 @@ function findDirectRevealFallback(currentGrid, targetSolution) {
     return null;
 }
 
+// Picks the hint that Hint shows next, from what the player can see
+// (candGrid, built by buildHintCandidates). Kept free of the DOM so the
+// test suite checks the same choice the button makes (REQUIREMENTS.md
+// R9-R11):
+//   1. A Pencil Mark Check first, if a cell's marks have lost its answer
+//      and that check hasn't been shown in full yet.
+//   2. Otherwise the easiest step in HINT_CASCADE (the same list the
+//      difficulty rater uses) that hasn't been shown in full on this grid.
+//      Each technique is given the seen set, so a single that's been shown
+//      gives way to the next easiest single, not to a harder technique.
+//      Because candGrid follows the player's marks, an elimination they've
+//      already made never fires again, and one they haven't made yet keeps
+//      coming back until they make it.
+//   3. If every step that applies has already been shown, start over from
+//      the easiest one rather than showing nothing.
+//   4. Direct Reveal only when no technique applies at all.
+function selectHint(currentGrid, candGrid, missingMark, solutionGrid, seen) {
+    if (missingMark) {
+        const check = pencilMarkCheckHint(missingMark);
+        if (!seen.has(hintSeenKey(check))) return check;
+    }
+    for (const { fn } of HINT_CASCADE) {
+        const candidate = fn(currentGrid, candGrid, solutionGrid, seen);
+        if (candidate && !seen.has(hintSeenKey(candidate))) return candidate;
+    }
+    for (const { fn } of HINT_CASCADE) {
+        const firstFireable = fn(currentGrid, candGrid, solutionGrid);
+        if (firstFireable) return firstFireable;
+    }
+    return findDirectRevealFallback(currentGrid, solutionGrid);
+}
+
 function showHint() {
     if (gameWon) return;
 
@@ -2750,45 +2782,8 @@ function showHint() {
     // have some, the engine's grid where they don't (REQUIREMENTS.md item 15).
     const { candGrid, missingMark } = buildHintCandidates(currentGrid, confirmedCandGrid, playerPencilMarksAt, solution);
 
-    // Easiest-technique-first cascade, shared with the difficulty rater —
-    // see HINT_CASCADE and REQUIREMENTS.md items 2-5, 7-8. Skips a hint
-    // that's already had all 3 tiers shown on this exact grid state (see
-    // seenHintKeys above), so acting on an elimination-only hint by
-    // updating pencil marks (which doesn't change the grid itself) leads
-    // to a genuinely different hint next time instead of repeating the
-    // same one forever. Falls back to the first fireable hint if every
-    // one that applies has already been fully shown, rather than
-    // showing nothing.
-    //
-    // Because candGrid follows the player's pencil marks, an elimination
-    // they've already made never fires again, and one they haven't made yet
-    // keeps coming back until they make it (REQUIREMENTS.md items 14-15).
-    let hint = null;
-    let firstFireable = null;
-    if (missingMark) {
-        const check = pencilMarkCheckHint(missingMark);
-        if (!seenHintKeys.has(hintSeenKey(check))) hint = check;
-    }
-    if (!hint) {
-        for (const { fn } of HINT_CASCADE) {
-            const candidate = fn(currentGrid, candGrid, solution, seenHintKeys);
-            if (!candidate) continue;
-            if (!seenHintKeys.has(hintSeenKey(candidate))) {
-                hint = candidate;
-                break;
-            }
-        }
-    }
-    // Everything fireable has already been fully shown: start over from the
-    // easiest one (searched again without the skip set) rather than showing
-    // nothing.
-    if (!hint) {
-        for (const { fn } of HINT_CASCADE) {
-            firstFireable = fn(currentGrid, candGrid, solution);
-            if (firstFireable) break;
-        }
-    }
-    hint = hint || firstFireable || findDirectRevealFallback(currentGrid, solution);
+    // Which hint comes next: see selectHint() and REQUIREMENTS.md R9-R11.
+    const hint = selectHint(currentGrid, candGrid, missingMark, solution, seenHintKeys);
 
     if (!hint) {
         setStatusText("No more hints available.");
@@ -3523,6 +3518,137 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
             `Only ${met}/${sampleSize} ${difficulty} puzzles ${label} — expected at most ${maxMisses} miss(es)`);
     }
 
+    // ---- Shared play-throughs for the hint requirements (REQUIREMENTS.md
+    // R9-R12). Plays one puzzle per difficulty to the end by pressing Hint
+    // over and over, as three kinds of player, using the same
+    // buildHintCandidates() + selectHint() the Hint button uses:
+    //   keepsMarks: fills in every pencil mark and makes every step Hint shows;
+    //   noMarks:    never uses pencil marks;
+    //   sloppy:     like keepsMarks, but now and then crosses off a cell's
+    //               real answer by mistake.
+    // Every press is checked against R9-R12 and any problem is filed under
+    // the requirement it breaks. The four hint tests below share one run.
+    let hintPlaythroughReport = null;
+    function playThroughWithHints() {
+        if (!hintPlaythroughReport) hintPlaythroughReport = runHintPlaythroughs();
+        return hintPlaythroughReport;
+    }
+    async function runHintPlaythroughs() {
+        const problems = { R9: [], R10: [], R11: [], R12: [] };
+        const note = (req, msg) => { if (problems[req].length < 10) problems[req].push(msg); };
+        const peersOf = (r, c) => {
+            const out = [];
+            for (let i = 0; i < 9; i++) out.push([r, i], [i, c]);
+            const br = r - r % 3, bc = c - c % 3;
+            for (let i = br; i < br + 3; i++) for (let j = bc; j < bc + 3; j++) out.push([i, j]);
+            return out;
+        };
+        const cellName = (r, c) => `Row ${r + 1}, Column ${c + 1}`;
+        let presses = 0, markChecks = 0;
+        for (const player of ["keepsMarks", "noMarks", "sloppy"]) {
+            for (const diff of ["easy", "medium", "hard", "expert"]) {
+                const res = await createNewPuzzleAsync(diff);
+                assert(res !== null, `${diff} generator returned null`);
+                const sol = res.solution;
+                const grid = deepCopyGrid(res.puzzle);
+                let engine = getCandidatesGridPure(grid);
+                const marks = player === "noMarks" ? grid.map(row => row.map(() => [])) : getCandidatesGridPure(grid);
+                const seen = new Set();
+                let steps = 0;
+                while (!isGridFull(grid) && steps++ < 3000) {
+                    if (player === "sloppy" && steps % 23 === 7) {
+                        for (let k = 0; k < 81; k++) {
+                            const idx = (steps * 7 + k) % 81, r = Math.floor(idx / 9), c = idx % 9;
+                            if (!grid[r][c] && marks[r][c].length > 1) {
+                                marks[r][c] = marks[r][c].filter(x => x !== sol[r][c]);
+                                break;
+                            }
+                        }
+                    }
+                    const { candGrid, missingMark } = buildHintCandidates(grid, engine, (r, c) => marks[r][c], sol);
+                    const hint = selectHint(grid, candGrid, missingMark, sol, seen);
+                    presses++;
+                    if (!hint) { note("R11", `${diff}/${player}: no hint on an unfinished board`); break; }
+                    const where = `${diff}/${player} ${hint.method} at ${cellName(hint.r, hint.c)}`;
+
+                    // R9: what Hint reasons from still holds every real answer.
+                    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+                        if (!grid[r][c] && !candGrid[r][c].includes(sol[r][c])) note("R9", `${where}: reasoned from a grid missing the answer at ${cellName(r, c)}`);
+                    }
+                    // R12: every hint has all three levels and points at its own cell.
+                    for (const f of ["tier1", "tier2", "tier3"]) {
+                        if (typeof hint[f] !== "string" || hint[f].length < 5) note("R12", `${where}: missing ${f}`);
+                    }
+                    if (hint.highlightCells && !hint.highlightCells.some(p => p.r === hint.r && p.c === hint.c)) note("R12", `${where}: highlight misses its own cell`);
+                    if (hint.unitCells && !hint.unitCells.some(p => p.r === hint.r && p.c === hint.c)) note("R12", `${where}: shaded unit misses its own cell`);
+
+                    if (hint.markCheck) {
+                        markChecks++;
+                        // R9/R10: a Pencil Mark Check is only for marks that really lost the answer.
+                        if (hint.val !== sol[hint.r][hint.c]) note("R9", `${where}: check names the wrong digit`);
+                        if (!marks[hint.r][hint.c].length || marks[hint.r][hint.c].includes(sol[hint.r][hint.c])) note("R10", `${where}: check fired on marks that still hold the answer`);
+                        seen.add(hintSeenKey(hint));
+                        marks[hint.r][hint.c] = [...marks[hint.r][hint.c], hint.val].sort((a, b) => a - b);
+                        continue;
+                    }
+                    // R10: marks that lost an answer are pointed out before anything else.
+                    if (missingMark && !seen.has(hintSeenKey(pencilMarkCheckHint(missingMark)))) note("R10", `${where}: shown while a cell's marks had lost its answer`);
+
+                    // R11: Direct Reveal only when no technique applies; otherwise the
+                    // easiest step that hasn't been shown yet.
+                    const fireable = HINT_CASCADE
+                        .map(({ tier, fn }) => ({ tier, h: fn(grid, candGrid, sol, seen) }))
+                        .filter(x => x.h && !seen.has(hintSeenKey(x.h)));
+                    if (hint.method === "Direct Reveal") {
+                        if (HINT_CASCADE.some(({ fn }) => fn(grid, candGrid, sol))) note("R11", `${where}: revealed although a technique applied`);
+                    } else if (fireable.length && HINT_TIER_RANK[hint.tier] > Math.min(...fireable.map(x => HINT_TIER_RANK[x.tier]))) {
+                        note("R11", `${where}: a ${hint.tier} step was offered while an easier one was open`);
+                    }
+
+                    if (!hint.eliminate) {
+                        if (hint.val !== sol[hint.r][hint.c]) note("R9", `${where}: places ${hint.val}, answer is ${sol[hint.r][hint.c]}`);
+                        if (grid[hint.r][hint.c]) note("R11", `${where}: points at a cell that's already filled`);
+                        // R10: a single must hold in what the player can see.
+                        if (hint.method === "Naked Single" && !(candGrid[hint.r][hint.c].length === 1 && candGrid[hint.r][hint.c][0] === hint.val)) note("R10", `${where}: not a single in the player's marks`);
+                        if ((hint.method === "Hidden Single" || hint.method === "Cross-Hatching") && hint.unitCells) {
+                            const spots = hint.unitCells.filter(p => !grid[p.r][p.c] && candGrid[p.r][p.c].includes(hint.val));
+                            if (spots.length !== 1) note("R10", `${where}: ${hint.val} has ${spots.length} places in that unit, not 1`);
+                        }
+                        if (hint.method === "Full House" && hint.unitCells && hint.unitCells.filter(p => !grid[p.r][p.c]).length !== 1) note("R10", `${where}: unit has more than one empty cell`);
+                        // R12: the final level names the digit and the cell; the first
+                        // level of a scanning hint doesn't give the cell away.
+                        if (!hint.tier3.includes(String(hint.val)) || !hint.tier3.includes(cellName(hint.r, hint.c))) note("R12", `${where}: last level doesn't name the digit and cell`);
+                        if (hint.method !== "Direct Reveal" && /Row \d+, Column \d+/.test(hint.tier1)) note("R12", `${where}: first level gives the cell away`);
+                        const v = sol[hint.r][hint.c];
+                        grid[hint.r][hint.c] = v;
+                        marks[hint.r][hint.c] = [];
+                        for (const [r, c] of peersOf(hint.r, hint.c)) marks[r][c] = marks[r][c].filter(x => x !== v);
+                        engine = carryEliminationsForward(engine, grid);
+                        seen.clear();
+                    } else {
+                        const digits = hint.eliminate.flatMap(e => e.digits);
+                        if (!digits.some(x => hint.tier3.includes(String(x)))) note("R12", `${where}: last level doesn't name the digit to remove`);
+                        for (const { r, c, digits: ds } of hint.eliminate) {
+                            if (ds.includes(sol[r][c])) note("R9", `${where}: removes the answer ${sol[r][c]} from ${cellName(r, c)}`);
+                            // R11: never asks for a step the player has already made.
+                            if (!ds.some(x => candGrid[r][c].includes(x))) note("R11", `${where}: asks to remove ${ds.join("/")} from ${cellName(r, c)}, already gone`);
+                        }
+                        seen.add(hintSeenKey(hint));
+                        hint.eliminate.forEach(({ r, c, digits: ds }) => {
+                            engine[r][c] = engine[r][c].filter(x => !ds.includes(x));
+                            if (player !== "noMarks") marks[r][c] = marks[r][c].filter(x => !ds.includes(x));
+                        });
+                    }
+                }
+                if (!isGridFull(grid)) note("R11", `${diff}/${player}: puzzle not finished after ${steps} presses`);
+                else for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+                    if (grid[r][c] !== sol[r][c]) { note("R9", `${diff}/${player}: finished board differs from the answer`); r = 9; break; }
+                }
+            }
+        }
+        return { problems, presses, markChecks };
+    }
+
     const tests = {
         testIsSafeEngine() {
             const grid = Array.from({ length: 9 }, () => Array(9).fill(0));
@@ -3887,6 +4013,105 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                 }
             }
             assert(problems.length === 0, `${problems.length} malformed hint object(s): ${problems.slice(0, 5).join("; ")}`);
+        },
+        // ---- Principle-level requirement tests (REQUIREMENTS.md Part 1) ----
+
+        // R1: every puzzle the game hands out (generated at each difficulty,
+        // or drawn from a curated seed) has exactly one solution, and that
+        // solution is the answer key the game checks digits against.
+        async testEveryPuzzleHasOneSolutionMatchingItsAnswerKey() {
+            const check = (label, pz, sol) => {
+                assert(sol.every(row => row.length === 9 && row.every(v => v >= 1 && v <= 9)), `${label}: answer key isn't a full grid`);
+                assert(isValidBoardState(sol), `${label}: answer key breaks the rules`);
+                assert(isValidBoardState(pz), `${label}: givens break the rules`);
+                for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+                    assert(!pz[r][c] || pz[r][c] === sol[r][c], `${label}: given at Row ${r + 1}, Column ${c + 1} disagrees with the answer key`);
+                }
+                assert(countSolutions(deepCopyGrid(pz), 2) === 1, `${label}: puzzle doesn't have exactly one solution`);
+                const solved = deepCopyGrid(pz);
+                assert(solveSudoku(solved), `${label}: puzzle can't be solved`);
+                assert(solved.every((row, r) => row.every((v, c) => v === sol[r][c])), `${label}: the puzzle's one solution isn't its answer key`);
+            };
+            for (const diff of ["easy", "medium", "hard", "expert"]) {
+                for (let i = 0; i < 2; i++) {
+                    const res = await createNewPuzzleAsync(diff);
+                    assert(res !== null, `${diff} generator returned null`);
+                    check(`${diff} puzzle ${i + 1}`, res.puzzle, res.solution);
+                }
+            }
+            for (const [diff, pool] of Object.entries(SEED_POOLS)) {
+                pool.forEach((seed, i) => {
+                    check(`${diff} seed ${i}`, seed.puzzle, seed.solution);
+                    const t = transformGridPair(seed);
+                    check(`${diff} seed ${i} (shuffled)`, t.puzzle, t.solution);
+                });
+            }
+        },
+
+        // R2: puzzles don't repeat the same answer grid.
+        async testAnswerKeysVary() {
+            const keys = new Set();
+            for (let i = 0; i < 5; i++) {
+                const res = await createNewPuzzleAsync("easy");
+                keys.add(JSON.stringify(res.solution));
+            }
+            assert(keys.size === 5, `Only ${keys.size} different answer grids in 5 new puzzles`);
+        },
+
+        // R3 and R11: hints and the difficulty rater use one technique list,
+        // ordered easiest first, so a puzzle's label and its hints agree.
+        testOneTechniqueListOrderedEasiestFirst() {
+            const ranks = HINT_CASCADE.map(({ tier }) => HINT_TIER_RANK[tier]);
+            assert(ranks.every(Number.isInteger), "A technique has an unknown tier");
+            assert(ranks.every((v, i) => i === 0 || v >= ranks[i - 1]), "HINT_CASCADE isn't ordered easiest first");
+            assert(/HINT_CASCADE/.test(rateSolveWithTierCascade.toString()), "The difficulty rater doesn't use HINT_CASCADE");
+            assert(/selectHint\(/.test(showHint.toString()), "The Hint button doesn't use selectHint");
+            assert(/HINT_CASCADE/.test(selectHint.toString()), "selectHint doesn't use HINT_CASCADE");
+        },
+
+        // R6: a damaged save is never resumed.
+        testDamagedSavesAreRejected() {
+            const good = { puzzle: [[5, 0, 0, 0, 0, 0, 0, 0, 0], ...Array.from({ length: 8 }, () => Array(9).fill(0))],
+                solution: Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => ((r * 3 + Math.floor(r / 3) + c) % 9) + 1)),
+                cells: [] };
+            assert(isValidSavedPuzzleState(good), "A well-formed save was rejected");
+            assert(!isValidSavedPuzzleState(null), "A missing save was accepted");
+            assert(!isValidSavedPuzzleState({ ...good, solution: good.solution.map((row, r) => r ? row : [0, ...row.slice(1)]) }), "A save with a blank answer key was accepted");
+            assert(!isValidSavedPuzzleState({ ...good, puzzle: good.puzzle.map(row => row.map(() => 0)) }), "A save with no givens was accepted");
+            assert(!isValidSavedPuzzleState({ ...good, cells: undefined }), "A save with no cells was accepted");
+        },
+
+        // R9: every hint is correct: it never places a wrong digit, never
+        // removes a real answer, and only reasons from a grid that still
+        // holds every real answer.
+        async testEveryHintIsCorrect() {
+            const { problems, presses } = await playThroughWithHints();
+            assert(presses > 100, `Only ${presses} hints were checked`);
+            assert(problems.R9.length === 0, `${problems.R9.length}+ problem(s): ${problems.R9.slice(0, 3).join("; ")}`);
+        },
+
+        // R10: every hint can be followed from the board the player sees,
+        // and marks that have lost a cell's answer are pointed out first.
+        async testEveryHintFollowsWhatThePlayerSees() {
+            const { problems, markChecks } = await playThroughWithHints();
+            assert(markChecks > 0, "The play-throughs never lost an answer from the marks, so Pencil Mark Checks went untested");
+            assert(problems.R10.length === 0, `${problems.R10.length}+ problem(s): ${problems.R10.slice(0, 3).join("; ")}`);
+        },
+
+        // R11: easiest step first, never a step already made, Direct Reveal
+        // only when nothing else applies, and Hint alone can finish every
+        // puzzle.
+        async testHintsGoEasiestFirstAndAlwaysFinish() {
+            const { problems } = await playThroughWithHints();
+            assert(problems.R11.length === 0, `${problems.R11.length}+ problem(s): ${problems.R11.slice(0, 3).join("; ")}`);
+        },
+
+        // R12: three levels on every hint, the last one naming the move, the
+        // first one not giving the cell away, and highlights that include
+        // the hint's own cell.
+        async testHintWordingMatchesTheMove() {
+            const { problems } = await playThroughWithHints();
+            assert(problems.R12.length === 0, `${problems.R12.length}+ problem(s): ${problems.R12.slice(0, 3).join("; ")}`);
         }
     };
 
