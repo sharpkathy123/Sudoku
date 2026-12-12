@@ -1,6 +1,9 @@
-"""Regression test: activating Hint moves real keyboard focus onto the
-hinted cell, not just a purple highlight on top of a cell that isn't
-actually selected/focused.
+"""Regression test: when Hint shows its answer (level 3 of 3), real
+keyboard focus moves onto the hinted cell, not just a purple highlight on
+top of a cell that isn't actually selected/focused. Before level 3 the
+cell isn't selected at all (the answer shows only at level 3, see
+REQUIREMENTS.md R6), and focus stays on Hint so Enter can be pressed
+again for the next level.
 
 Reported live (after Tab-reaching Hint and pressing Enter/Space, not
 tapping it): the hinted cell lit up purple, but the actual thing that
@@ -49,6 +52,26 @@ def main():
         # same synthetic-click path the iOS tap-focus workaround also
         # reacts to.
         page.evaluate("() => document.getElementById('HintBtn').focus()")
+        for level in (1, 2):
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(150)
+            early = page.evaluate(
+                """() => {
+                    const t = hintTraceTarget;
+                    const cell = t && board.children[t.r * 9 + t.c];
+                    return {
+                        onHint: document.activeElement.id === 'HintBtn',
+                        cellSelected: !!cell && cell.classList.contains('selected'),
+                        status: document.getElementById('status').textContent,
+                    };
+                }"""
+            )
+            if f"Hint {level} of 3" not in early["status"]:
+                failures.append(f"Enter on Hint didn't show level {level}: {early['status']!r}")
+            if not early["onHint"]:
+                failures.append(f"focus left the Hint button at level {level}, so Enter can't ask for the next level")
+            if early["cellSelected"]:
+                failures.append(f"the hinted cell was selected at level {level}, which gives the answer away")
         page.keyboard.press("Enter")
         page.wait_for_timeout(150)
 
@@ -97,7 +120,7 @@ def main():
             print("  -", f)
         sys.exit(1)
 
-    print("PASS: activating Hint moves real keyboard focus onto the hinted cell, and arrow keys work immediately after")
+    print("PASS: focus stays on Hint for levels 1 and 2, then moves onto the hinted cell at level 3, and arrow keys work immediately after")
 
 
 if __name__ == "__main__":

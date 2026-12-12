@@ -72,8 +72,10 @@ def main():
             failures.append(f"Completion glow isn't visibly present under reduced motion: {completion_shadow!r}")
 
         # Hint glow.
-        page.click("#HintBtn")
-        page.wait_for_timeout(150)
+        # Hint marks its cell at level 3 of 3, where the answer shows.
+        for _ in range(3):
+            page.click("#HintBtn")
+            page.wait_for_timeout(150)
         hint_shadow = page.evaluate(
             """() => {
                 const cell = document.querySelector('.cell.hint-trace');

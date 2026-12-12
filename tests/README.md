@@ -80,9 +80,9 @@ test fails.
   and checks their solution grids actually differ, catching a bug
   where every puzzle's real answer key was the exact same grid every
   time (only which cells were removed as givens was ever randomized).
-- **`test_hint_trace_persistence.py`** — a hint's highlight survives
-  clicking the hinted cell and clicking elsewhere, but clears once the
-  hinted cell is correctly filled in.
+- **`test_hint_trace_persistence.py`** — a hint's highlight (shown at
+  level 3) survives clicking the hinted cell and clicking elsewhere, but
+  clears once the hinted cell is correctly filled in.
 - **`test_status_height_stable.py`** — #status never overflows its
   fixed height, and the Hint button never physically moves between
   hint tiers (it used to move enough that a third tap in the same
@@ -156,7 +156,9 @@ test fails.
   rather than treated as a shortcut, and the difficulty select's own
   native type-ahead isn't double-triggered by the same key.
 - **`test_hint_selects_target_cell.py`** — activating Hint (by keyboard,
-  not a tap) moves real keyboard focus onto the hinted cell itself, not
+  not a tap) leaves focus on Hint for levels 1 and 2, so Enter asks for
+  the next level, then at level 3 moves real keyboard focus onto the
+  hinted cell itself, not
   just a purple highlight on top of a cell that's still only visually
   marked while the Hint button silently keeps real focus. Also checks an
   arrow key immediately after Hint actually moves selection, proving
@@ -244,6 +246,11 @@ test fails.
   by tap and by "?", moves focus in, blocks shortcuts to the board behind
   it, closes with Escape or Close and returns focus, fits a 320-pixel
   screen, meets contrast, and its glossary lists every technique name.
+- **`test_hint_answer_only_at_level_three.py`** (requirement R6) — plays
+  several hints and checks that before level 3 the cell to fill isn't
+  selected, outlined or focused, the words never give both that cell and
+  its digit, and a cell outside a pattern that changes isn't outlined; at
+  level 3 the cell is selected and focused and the answer can be typed.
 
 ## Adding a new one
 
