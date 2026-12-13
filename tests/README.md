@@ -147,6 +147,11 @@ test fails.
 - **`test_all_buttons_tab_reachable.py`** — every button has an explicit
   `tabindex`, so Tab reaches it on iOS even without Full Keyboard Access
   turned on (which otherwise makes Tab skip plain buttons entirely).
+- **`test_hint_stays_after_mistake.py`** (requirement R5) — after Hint
+  shows a step in full, a wrong digit (in the hinted cell or another one)
+  keeps the next press on the same step at level 3; a wrong digit at
+  level 1 leaves the next press at level 2; with no mistake the next press
+  still moves on.
 - **`test_hint_progresses_past_seen_hints.py`** — asking for another
   hint right after fully cycling one (without placing anything) moves
   on to a different technique instead of repeating the same one
@@ -239,8 +244,9 @@ test fails.
 - **`test_win_is_calm.py`** (requirement R9) — plays a puzzle to the win
   at two phone sizes, with and without reduced motion: nothing is laid
   over the page, every control is still the top element at its centre,
-  the status says the puzzle is complete, Play Another Puzzle is a
-  keyboard-reachable button that starts a new puzzle without asking, and
+  the status area above the board says the puzzle is complete in festive
+  styling and names New Game without changing height, nothing new appears
+  under the board, New Game then starts a new puzzle without asking, and
   the glow doesn't animate under reduced motion.
 - **`test_how_to_play.py`** (requirements R6 and R8) — How to Play opens
   by tap and by "?", moves focus in, blocks shortcuts to the board behind

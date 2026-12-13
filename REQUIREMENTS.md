@@ -202,7 +202,9 @@ History: items 7, 8, 10, 11, 12, 14, 15, 16, 17.
 - Hint offers the easiest step that applies, using the same technique list
   as the difficulty rater, ordered easiest first.
 - After a step has been shown in full, the next press moves on to the next
-  easiest step instead of repeating it or jumping to a harder one.
+  easiest step instead of repeating it or jumping to a harder one, unless
+  the player has since entered a wrong digit. A wrong digit shows the step
+  hasn't been made, so Hint stays on it and shows it in full again.
 - Hint never asks for a step that's already on the board, such as
   crossing off a mark that's already gone.
 - A step is shown again only when every step on the board has been shown
@@ -216,9 +218,9 @@ Tests: `testHintsGoEasiestFirstAndAlwaysFinish`,
 `testOneTechniqueListOrderedEasiestFirst`,
 `testHintMovesOnToNextEasiestSingle`, `testHintSkipsStepsAlreadyInPencilMarks`,
 `test_hint_progresses_past_seen_hints.py`,
-`test_hint_chains_eliminations.py`.
+`test_hint_chains_eliminations.py`, `test_hint_stays_after_mistake.py`.
 
-History: items 8, 10, 13, 14, 16, 17.
+History: items 8, 10, 13, 14, 16, 17, 22.
 
 ### R6. The game teaches, not only tells — ✅
 
@@ -315,10 +317,11 @@ History: items 10 (accessibility), 18.
 - A win gives one clear signal, keeps the controls working, and shows an
   obvious next step such as a new puzzle.
 
-Met. A win now gives one calm signal: the status line says the puzzle is
-complete, the board glows once (not at all with reduced motion), and a
-panel under the board offers Play Another Puzzle. Nothing is laid over the
-page, so every control stays visible and working.
+Met. A win now gives one festive signal in the place every message
+appears: the status area above the board says the puzzle is complete in
+bright styling and points to New Game (N), and the board glows once (not
+at all with reduced motion). Nothing is added under the board or laid over
+the page, so every control stays visible and working.
 
 Tests: `test_board_uses_available_space.py`, `test_board_fits_screen.py`,
 `test_hint_and_board_both_visible.py`, `test_status_height_stable.py`,
@@ -326,7 +329,7 @@ Tests: `test_board_uses_available_space.py`, `test_board_fits_screen.py`,
 `test_glow_visible_under_reduced_motion.py`, `test_tap_stops_glow.py`,
 `test_deselect_on_outside_tap.py`, `test_win_is_calm.py`.
 
-History: items 10 ("Win-state polish"), 18, 20.
+History: items 10 ("Win-state polish"), 18, 20, 21.
 
 ---
 
@@ -1925,3 +1928,41 @@ name it). New browser tests `test_hint_marks_named_cell.py` and
 `test_board_fits_screen.py`; `test_board_uses_available_space.py` now
 measures width-following in a window tall enough that height doesn't
 limit the board.
+
+## 21. The win repeated itself under the board — ✅ Fixed
+
+**Problem:** on a win, the status line said "Puzzle complete! Great job."
+and a panel under the board said it again, with its own Play Another
+Puzzle button next to the New Game button already at the top. Something
+suddenly appearing under the board, repeating what was above it, felt
+out of place.
+
+**Fix (R9):** the panel is gone. The win message stays in the status area
+above the board, where every other message appears, and is styled to feel
+like a finish: a coloured background, a large green "Puzzle complete!"
+that pops in (not under reduced motion), and a line pointing to New Game
+(N). The status area keeps its fixed height, so the board doesn't move.
+The next status message, or a new puzzle, clears the win styling.
+
+**Verification:** in-page suite 29/29. `test_win_is_calm.py` now checks
+the festive message, that the status area keeps its height, that nothing
+new appears under the board, and that New Game clears the win styling.
+
+## 22. Hint moved on after a wrong digit — ✅ Fixed
+
+**Problem:** once Hint had shown a step in full (level 3), the next press
+moved on to a different step. That's right when the player has moved on,
+but it also happened when the player had just typed a wrong number, which
+the game refuses. The step hadn't been made, yet Hint went on to another
+one as if it had.
+
+**Fix (R5):** a refused wrong digit after a level-3 hint takes that step
+off the "already shown" list and sets the level so the next press shows
+the same step's level 3 again. A wrong digit at level 1 or 2 changes
+nothing, since the next press already goes on to the next level of the
+same step.
+
+**Verification:** in-page suite 29/29. New browser test
+`test_hint_stays_after_mistake.py` checks a wrong digit in the hinted cell
+and in another cell after level 3, a wrong digit at level 1, and that with
+no mistake the next press still moves on.

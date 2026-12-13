@@ -719,23 +719,37 @@ button:disabled {
     padding: 4px 14px;
 }
 
-#winPanel {
-    margin-top: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-}
-
-#winPanel[hidden] {
-    display: none;
-}
-
-#winMessage {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+/* R9: the win is announced in the status area above the board, the same
+   place every other message appears, so nothing new shows up under the
+   board. It's styled to feel like a finish: larger colourful text and a
+   short pop (no pop under reduced motion). The area keeps its fixed
+   height, so the board doesn't move. */
+#status.status-win {
     color: #166534;
+    background: linear-gradient(135deg, #f0fdf4 0%, #fefce8 50%, #fdf2f8 100%);
+    border: 1px solid #bbf7d0;
+    border-radius: 12px;
+    gap: 4px;
+}
+
+.win-title {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: #15803d;
+    animation: winPop 0.6s ease-out;
+}
+
+.win-sub {
+    font-size: 14px;
+    font-weight: 600;
+    color: #374151;
+}
+
+@keyframes winPop {
+    0%   { transform: scale(0.6); opacity: 0; }
+    60%  { transform: scale(1.12); opacity: 1; }
+    100% { transform: scale(1); }
 }
 </style>
 </head>
@@ -782,10 +796,6 @@ button:disabled {
     <div id="boardRows" class="sr-rows"></div>
     <div class="board" id="board" role="grid" aria-label="Sudoku board" title="Keyboard shortcut: B jumps here from any button"></div>
 
-    <div id="winPanel" hidden>
-        <p id="winMessage"></p>
-        <button id="winNewGameBtn" class="btn-primary" tabindex="0" title="Starts a new puzzle at the level chosen above">Play Another Puzzle</button>
-    </div>
     
     <!-- R6: the rules, what each control does, and a glossary of every
          technique name a hint can use. The glossary is filled from
@@ -1102,10 +1112,7 @@ const HINT_CASCADE = [
 const board = document.getElementById("board");
 const numberBar = document.getElementById("numberBar");
 const statusEl = document.getElementById("status");
-const winMessage = document.getElementById("winMessage");
 const difficultySelect = document.getElementById("difficulty");
-const winPanel = document.getElementById("winPanel");
-const winNewGameBtn = document.getElementById("winNewGameBtn");
 
 // R6: every technique name a hint can use, in the order Hint tries them,
 // with a short plain explanation. Filled into How to Play's glossary.
@@ -1177,6 +1184,7 @@ function setStatusText(text, durationMs = 0) {
         clearTimeout(statusTimeoutId);
         statusTimeoutId = null;
     }
+    statusEl.classList.remove("status-win");
     statusEl.textContent = text;
     if (durationMs > 0) {
         statusTimeoutId = setTimeout(() => {
@@ -1497,6 +1505,7 @@ function transformGridPair(seedObj) {
    ========================================================================== */
 function showGeneratingStatus(text = "Generating puzzle...") {
     const gearSVG = `<svg class="gear-icon" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0-.43-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6-3.6z"/></svg>`;
+    statusEl.classList.remove("status-win");
     statusEl.innerHTML = `<span class="status-msg">${gearSVG} ${text}</span>`;
 }
 
@@ -1877,7 +1886,6 @@ function buildBoard() {
     // doesn't glow (R2); it's only recorded as complete.
     checkAndBoldCompletedNumbers(true);
     buildBoardRowsForScreenReaders();
-    winMessage.textContent = "";
 }
 
 /* ==========================================================================
@@ -2166,6 +2174,15 @@ for (let n = 1; n <= 9; n++) {
         }
 
         if (n !== correctValue) {
+            // A wrong digit shows the player hasn't made the step Hint last
+            // showed in full, so Hint stays on it (REQUIREMENTS.md R5): the
+            // next press shows that step's level 3 again rather than moving
+            // on as if it had been made. At level 1 or 2 nothing needs
+            // changing; the next press already goes on to the next level.
+            if (currentHintState && currentHintLevel === 3) {
+                seenHintKeys.delete(currentHintState);
+                currentHintLevel = 2;
+            }
             flashWrong(selectedCell);
             setStatusText(`${n} doesn't belong in row ${r + 1}, column ${c + 1}. Try another number.`, 2000);
             selectedNumber = n;
@@ -3299,37 +3316,29 @@ async function createNewPuzzleAsync(difficulty, generationId = ++activeGeneratio
    7. CONFETTI & WIN HANDLER
    ========================================================================== */
 function stopBoardAnimations() {
-    // Leaving the win (New Game, Restart, a level change): hide the win
-    // panel. If focus was on its button, put it on New Game rather than
-    // letting it fall to the page.
-    if (!winPanel.hidden && winPanel.contains(document.activeElement)) {
-        document.getElementById("newGameBtn").focus({ preventScroll: true });
-    }
-    winPanel.hidden = true;
+    // Leaving the win (New Game, Restart, a level change): the next status
+    // message replaces the win message, and the board's glow stops.
+    statusEl.classList.remove("status-win");
     board.classList.remove("board-win");
 }
 
-// R9: one calm signal for a win. The status line (next to the board, read
-// out by screen readers) says so, the board glows once, and a panel under
-// the board -- in the page flow, so it never covers a control -- offers
-// the next step. Every control keeps working.
+// R9: one festive signal for a win, in the status area above the board
+// (where every message appears), so nothing new shows up under the board.
+// The board glows once, and the message names the next step. Every
+// control keeps working.
 function onWin() {
     // Called on a short delay after the last digit; a New Game in between
     // means there's nothing to celebrate any more.
     if (gameWon || !isBoardSolved()) return;
     gameWon = true;
     board.classList.add("board-win");
-    winMessage.textContent = "Puzzle complete! Great job.";
-    winPanel.hidden = false;
-    setStatusText("Puzzle complete! Great job. Play Another Puzzle is below the board, or press New Game (N).");
+    setStatusText("");
+    statusEl.classList.add("status-win");
+    statusEl.innerHTML =
+        '<span class="win-title"><span aria-hidden="true">🎉 </span>Puzzle complete!<span aria-hidden="true"> 🎉</span></span>' +
+        '<span class="win-sub">Great job! Press New Game (N) for another puzzle.</span>';
     localStorage.removeItem(STORAGE_KEY);
-    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    winPanel.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
 }
-
-winNewGameBtn.addEventListener("click", () => {
-    document.getElementById("newGameBtn").click();
-});
 
 // Tapping anywhere stops the win glow early.
 document.addEventListener("click", () => {
@@ -3356,7 +3365,7 @@ document.addEventListener("click", () => {
 // (it bubbles up after onCellClick already ran), so it's excluded here
 // rather than re-selected.
 document.addEventListener("click", (event) => {
-    if (event.target.closest("#board, .top-bar, .controls-gameplay, .input-section, #howToPlay, #winPanel")) return;
+    if (event.target.closest("#board, .top-bar, .controls-gameplay, .input-section, #howToPlay")) return;
     if (selectedCell) selectedCell.classList.remove("selected");
     selectedCell = null;
     selectedNumber = null;
