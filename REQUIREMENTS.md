@@ -232,8 +232,9 @@ A player can learn Sudoku, and each technique, from inside the game.
   on the board as well as in words. Before level 3, Hint never gives both a
   cell and the digit that goes there, never the digit a lost pencil mark
   needs, and never a cell outside the pattern that will change. The board
-  marks only what the words point at (the unit to search, a pattern's
-  cells), and the cell to fill is selected and outlined only at level 3.
+  marks what the words point at, no more and no less: the unit to search,
+  a pattern's cells, and a cell once the words name it (a Direct Reveal
+  from level 1, a Pencil Mark Check from level 2, other hints at level 3).
 - New players start on Easy.
 - A first-time player can find out the rules and what Pencil Mode, Guard
   Pencil, Auto-Pencil and Hint do, and what each technique name means.
@@ -255,9 +256,10 @@ hint met in the whole-puzzle play-throughs),
 a board set up for it), `testHintsKeepTheAnswerForLevelThree` (every
 placement step, the Pencil Mark Check and Direct Reveal on every cell),
 `testGlossaryCoversEveryTechnique`, `test_hint_curriculum_wording.py`,
-`test_hint_answer_only_at_level_three.py`, `test_how_to_play.py`.
+`test_hint_answer_only_at_level_three.py`, `test_hint_marks_named_cell.py`,
+`test_how_to_play.py`.
 
-History: items 7, 8, 10, 13, 16, 18, 19.
+History: items 7, 8, 10, 13, 16, 18, 19, 20.
 
 ## Platform
 
@@ -303,7 +305,9 @@ History: items 10 (accessibility), 18.
 ### R9. The screen stays clear and calm, through to the win — ✅
 
 - The board uses most of the screen, and the hint text and board are
-  visible together.
+  visible together. The whole board fits the window's height as well as
+  its width, so playing never means scrolling the board back into view,
+  and quick taps never zoom or scroll the page.
 - Status messages never push the board around.
 - Highlights use one consistent set of colors, and effects such as glow
   stop when the player moves on and respect reduced-motion settings.
@@ -316,13 +320,13 @@ complete, the board glows once (not at all with reduced motion), and a
 panel under the board offers Play Another Puzzle. Nothing is laid over the
 page, so every control stays visible and working.
 
-Tests: `test_board_uses_available_space.py`,
+Tests: `test_board_uses_available_space.py`, `test_board_fits_screen.py`,
 `test_hint_and_board_both_visible.py`, `test_status_height_stable.py`,
 `test_visual_overhaul_colors_and_motion.py`,
 `test_glow_visible_under_reduced_motion.py`, `test_tap_stops_glow.py`,
 `test_deselect_on_outside_tap.py`, `test_win_is_calm.py`.
 
-History: items 10 ("Win-state polish"), 18.
+History: items 10 ("Win-state polish"), 18, 20.
 
 ---
 
@@ -1888,3 +1892,36 @@ elimination never names a cell outside its pattern.
 browser test `test_hint_answer_only_at_level_three.py`;
 `test_hint_selects_target_cell.py`, `test_hint_trace_persistence.py` and
 `test_glow_visible_under_reduced_motion.py` now press Hint three times.
+
+## 20. Direct Reveal didn't mark its cell; the board ran off short screens — ✅ Fixed
+
+**Problem:** two reports.
+
+- A Direct Reveal's "Hint 2 of 3" named Row 1, Column 4, but after item 19
+  the board marked nothing until level 3, so the player had to find the
+  cell. For a Direct Reveal (and a Pencil Mark Check) the cell isn't the
+  answer; the digit is.
+- On a wide but short window (an iPad with the app in a window) the
+  board's bottom rows sat below the edge of the screen, and the player
+  kept scrolling it back while tapping Hint. Making the window skinnier
+  helped only because the board was sized by the window's width alone.
+
+**Fix:**
+
+1. **R6.** A hint can say at which level its words first name its cell
+   (`cellNamedAt`: 1 for Direct Reveal, 2 for a Pencil Mark Check, 3
+   otherwise). `showHint()` selects and outlines the cell from that level.
+2. **R9.** `--cell-size` is also capped by `--cell-fit`, which
+   `fitBoardToScreen()` sets from the room between the board's top and the
+   bottom of the window, on load, on resize and when the controls above
+   the board change size. Cells keep a 30px floor for tapping. Digits and
+   pencil marks are sized from the cell, so they shrink with it. The page
+   sets `touch-action: manipulation`, so quick repeated taps on Hint can't
+   zoom or scroll it.
+
+**Verification:** in-page suite 29/29 (`testHintsKeepTheAnswerForLevelThree`
+now also checks that the board marks each cell at the level its words
+name it). New browser tests `test_hint_marks_named_cell.py` and
+`test_board_fits_screen.py`; `test_board_uses_available_space.py` now
+measures width-following in a window tall enough that height doesn't
+limit the board.
