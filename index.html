@@ -213,7 +213,18 @@ window.addEventListener('DOMContentLoaded', () => {
        bound. Tuned empirically across 300-1280px widths: zero horizontal
        overflow at every width tested, ~90-96% fill on phones, growing
        board (not stuck at one fixed size) all the way to the cap. */
-    --cell-size: clamp(30px, 9.8vw, 74px);
+    /* Also never taller than the screen leaves room for (REQUIREMENTS.md
+       R9): fitBoardToScreen() sets --cell-fit from the space between the
+       board's top and the bottom of the window, so a wide but short
+       window shrinks the board instead of pushing its lower rows out of
+       view. 30px stays the floor for tapping. */
+    --cell-size: max(30px, min(clamp(30px, 9.8vw, 74px), var(--cell-fit, 74px)));
+}
+
+/* No double-tap zoom: tapping Hint (or a cell) twice quickly must not
+   zoom or scroll the page and push the board out of view. */
+html {
+    touch-action: manipulation;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -599,7 +610,7 @@ button:disabled {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(3, 1fr);
-    font-size: clamp(7px, 2.3vw, 15px);
+    font-size: clamp(7px, calc(var(--cell-size) * 0.235), 15px);
     color: var(--text-soft);
     pointer-events: none;
 }
@@ -628,7 +639,7 @@ button:disabled {
     display: flex;
     justify-content: center;
     align-items: center;
-    font-size: clamp(16px, 5.2vw, 34px);
+    font-size: clamp(16px, calc(var(--cell-size) * 0.53), 34px);
 }
 
 @keyframes neonGlow {
@@ -948,6 +959,8 @@ function pencilMarkCheckHint({ r, c, digit }) {
         method: "Pencil Mark Check",
         tier: "easy",
         markCheck: true,
+        // Level 2 names the cell, so the board marks it from level 2.
+        cellNamedAt: 2,
         tier1: `One of your pencil-marked cells is missing a digit that can still go there. Check your pencil marks before going further.`,
         tier2: `Look at the pencil marks in Row ${r+1}, Column ${c+1}. A digit that can still go there has been crossed off.`,
         tier3: `Add the pencil mark for ${digit} back in Row ${r+1}, Column ${c+1}.`
@@ -2948,6 +2961,8 @@ function findDirectRevealFallback(currentGrid, targetSolution) {
                     r, c, val: correctVal,
                     method: "Direct Reveal",
                     tier: "expert",
+                    // Every level names the cell; only the digit waits for level 3.
+                    cellNamedAt: 1,
                     tier1: `None of this app's solving techniques apply here — this isn't a technique to learn, it's a direct reveal. Look at Row ${r+1}, Column ${c+1} in Box ${boxNum}.`,
                     tier2: `No technique this app teaches reaches Row ${r+1}, Column ${c+1} from the board as it is. Longer chains of reasoning can, but they aren't covered here, so the next level shows the answer.`,
                     tier3: `Place ${correctVal} in Row ${r+1}, Column ${c+1}.`
@@ -3018,7 +3033,11 @@ function showHint() {
     // The marker itself, "hint-trace", is a separate class from Highlight
     // Fullest's "highlight-least", and clearNumberHighlights() deliberately
     // doesn't touch it, so it survives clicking the cell to act on the hint.
-    if (level === 3) {
+    // A hint whose words name its cell before level 3 (Direct Reveal, a
+    // Pencil Mark Check) marks and selects it from that level: for those,
+    // the answer is the digit, not where it goes.
+    const showCell = level >= (hint.cellNamedAt || 3);
+    if (showCell) {
         if (selectedCell) selectedCell.classList.remove("selected");
         selectedNumber = null;
         clearNumberHighlights();
@@ -3032,6 +3051,8 @@ function showHint() {
     if (level === 3) {
         cellsToHighlight = highlightCells && highlightCells.length ? [...highlightCells] : [{ r, c }];
         changedCells.forEach(p => { if (!cellsToHighlight.some(q => sameCell(p, q))) cellsToHighlight.push(p); });
+    } else if (showCell) {
+        cellsToHighlight = [{ r, c }];
     } else {
         // A pattern's cells, all alike, even one that will change (a Unique
         // Rectangle's fourth corner): leaving it out would point to it.
@@ -3621,6 +3642,36 @@ difficultySelect.addEventListener("change", async () => {
 });
 
 document.getElementById("autoPencilBtn").addEventListener("click", autoFillAllPencils);
+// R9: the whole board stays on screen. The board's width comes from the
+// window's width (--cell-size in the CSS); this caps it by the window's
+// height too, using the room between the board's top and the bottom of
+// the window. Nothing above the board depends on the cell size, so
+// measuring and then setting --cell-fit can't feed back into itself.
+const BOARD_BOTTOM_ROOM = 12; // px kept free under the board for its shadow
+function fitBoardToScreen() {
+    const boardTop = board.getBoundingClientRect().top + window.scrollY;
+    const lines = 8 * 1 + 2 * 3; // the 1px gaps and 3px padding inside .board
+    const room = window.innerHeight - boardTop - lines - BOARD_BOTTOM_ROOM;
+    document.documentElement.style.setProperty("--cell-fit", `${Math.floor(room / 9)}px`);
+}
+let fitBoardFrame = 0;
+function scheduleFitBoard() {
+    cancelAnimationFrame(fitBoardFrame);
+    fitBoardFrame = requestAnimationFrame(fitBoardToScreen);
+}
+fitBoardToScreen();
+window.addEventListener("resize", scheduleFitBoard);
+window.addEventListener("orientationchange", scheduleFitBoard);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleFitBoard);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFitBoard);
+window.addEventListener("load", scheduleFitBoard);
+// Controls can wrap onto another line (a button's label changes, the
+// window narrows), which moves the board's top.
+if (window.ResizeObserver) {
+    const aboveBoard = new ResizeObserver(scheduleFitBoard);
+    for (const el of document.querySelectorAll("h1, #buildInfo, .top-bar, .controls-gameplay, #status, .input-section")) aboveBoard.observe(el);
+}
+
 document.getElementById("HintBtn").addEventListener("click", showHint);
 
 (async function init() {
@@ -4012,7 +4063,8 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
         // names, so the board can shade that unit, and the target is in it.
         // R6: the answer shows only at level 3. Every placement step, the
         // Pencil Mark Check and Direct Reveal, tried on every cell, keep the
-        // cell-and-digit pair (or the digit to add back) out of levels 1 and 2.
+        // cell-and-digit pair (or the digit to add back) out of levels 1 and 2,
+        // and the board marks the cell from the level whose words name it.
         testHintsKeepTheAnswerForLevelThree() {
             const full = Array.from({ length: 9 }, () => Array(9).fill(0));
             solveSudoku(full);
@@ -4032,6 +4084,10 @@ document.getElementById("HintBtn").addEventListener("click", showHint);
                     if (!h) { problems.push(`Row ${r + 1}, Column ${c + 1}: a step didn't fire`); continue; }
                     const p = answerShownEarly(h);
                     if (p) problems.push(`${h.method} at Row ${r + 1}, Column ${c + 1}: ${p}`);
+                    // The board marks the cell from the level whose words first
+                    // name it (cellNamedAt, 3 unless set), no sooner and no later.
+                    const named = [1, 2, 3].find(l => new RegExp(`Row ${r + 1}, Col(umn)? ${c + 1}\\b`).test(h[`tier${l}`]));
+                    if (named !== (h.cellNamedAt || 3)) problems.push(`${h.method} at Row ${r + 1}, Column ${c + 1}: the words name the cell at level ${named}, the board marks it at level ${h.cellNamedAt || 3}`);
                 }
             }
             // The check itself catches a hint that gives the answer early.

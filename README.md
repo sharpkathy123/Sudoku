@@ -1,6 +1,6 @@
 # 🧩 Mobile-Friendly Sudoku
 
-A clean, responsive Sudoku web application optimized for mobile devices (iOS/Android) and desktop web browsers. Built with pure HTML, CSS, and vanilla JavaScript—no external dependencies, frameworks, or build steps required. Just two files: `index.html` (the entire game) and `sw.js` (the Service Worker that makes offline play possible — a Service Worker can only be registered from its own file, so this is the one thing that can't live inline).
+A clean, responsive Sudoku web application. It plays in any modern web browser, on a computer, tablet or phone, and can also be installed as an app on iOS and Android (see [Adding to Home Screen](#-adding-to-home-screen-offline-play)). Once loaded, it works offline either way. Built with pure HTML, CSS, and vanilla JavaScript—no external dependencies, frameworks, or build steps required. Just two files: `index.html` (the entire game) and `sw.js` (the Service Worker that makes offline play possible — a Service Worker can only be registered from its own file, so this is the one thing that can't live inline).
 
 👉 **[Play Sudoku Live Here](https://sharpkathy123.github.io/Sudoku/)**
 
@@ -8,7 +8,7 @@ A clean, responsive Sudoku web application optimized for mobile devices (iOS/And
 
 ## ✨ Features
 
-* **📱 iPhone & Android Optimized:** Uses fluid CSS (`clamp()`, `vw`) and dynamic viewport scaling so the board fits any screen without scrolling. Every button also has a letter shortcut on a keyboard.
+* **📱 Fits Any Screen:** Sizes the board from both the window's width and its height, so the whole board fits on screen in any window, tall or wide, without scrolling, and quick taps never zoom the page. Every button also has a letter shortcut on a keyboard.
 * **🌐 Real Offline Support:** A Service Worker (`sw.js`) caches the app after your first visit, so it keeps working with no connection, Airplane Mode included. (It needs one visit online first, like any offline-capable app.)
 * **📲 PWA & Home Screen Ready:** Includes web app configuration, black translucent status bar styling, and a canvas-drawn app icon.
 * **💾 Automatic Progress Saving:** Saves your filled cells, pencil marks, Guard Pencil setting and difficulty to `localStorage`, so closing or refreshing the app picks up exactly where you left off. A damaged save is replaced with a fresh puzzle instead of a broken board.
@@ -35,7 +35,7 @@ Each press of **Hint (H)** shows one more level for the same step, labeled "Hint
 2. **Level 2** explains why the step works on this board, with the real digit and the rows, columns or boxes involved.
 3. **Level 3** gives the move: the digit and cell to place, or the candidates to remove.
 
-Each level narrows things down, and the answer shows only at level 3. Until then the board shades only the row, column or box to search (and a pattern's own cells), and leaves the cell to fill unselected; at level 3 it selects and outlines that cell so you can type the digit. After a step has been shown in full, the next press moves on to the next easiest step instead of repeating it.
+Each level narrows things down, and the answer shows only at level 3. Until then the board shades only the row, column or box to search (and a pattern's own cells), and leaves the cell to fill unselected; at level 3 it selects and outlines that cell so you can type the digit. A Direct Reveal names its cell from the start, and a Pencil Mark Check at level 2, so the board marks the cell from then on. After a step has been shown in full, the next press moves on to the next easiest step instead of repeating it.
 
 **Hints hold on what you can see.** A hint reasons from your own pencil marks in cells where you have some, and from the plain candidates (what Auto-Pencil would fill in) in cells where you don't. Turning Auto-Pencil on doesn't change or remove a correct hint. Hint never asks you to remove a candidate that's already gone from your marks.
 
@@ -105,7 +105,16 @@ Serve the folder with any static file server (for example `python3 -m http.serve
 ## 🧪 Tests
 
 ### In-page tests
-Serve the folder as above and open `index.html?test`. The page runs its own suite (puzzle generation and uniqueness, saving and resuming, and the hint engine, including whole puzzles played to the end with Hint alone) and prints pass or fail for each test in an overlay and the browser console. Nothing needs installing.
+Open **https://sharpkathy123.github.io/Sudoku/index.html?test** in a browser tab. An installed copy of the app has no address bar, so it can't be given the `?test` address. To test a pull request's test copy, add `index.html?test` to its address, for example https://sharpkathy123.github.io/Sudoku/test-env/pr-22/index.html?test. On your own computer, serve the folder as above and open `index.html?test`.
+
+The page plays normally and also runs its own suite, printing pass or fail for each test in an overlay and the browser console. Nothing needs installing, and a game you have saved in that browser is put back afterwards.
+
+**What it runs:** the 29 tests built into `index.html`, which call the game's own functions directly. They cover:
+* **Puzzles:** every puzzle has exactly one solution that matches its answer key, meets its level, and answer keys vary from game to game.
+* **Saving:** a game saves and resumes, and a damaged or impossible save is thrown away instead of loaded.
+* **Hints:** every hint is true on the board you see, the easiest step comes first, each level has the right wording, and the answer waits for level 3. Whole puzzles are played to the end with Hint alone, by players who use pencil marks in different ways.
+
+**Why it's limited:** because it runs inside the page by calling functions, it can't act like a player. It can't tap or type, follow where keyboard focus goes, measure the layout at different window sizes, reload the page or go offline. The browser tests below check all of that. They need Python and Playwright, so they run in the GitHub check rather than in the browser you play in.
 
 ### Browser tests
 The Python scripts in `tests/` drive the real page with Playwright: taps, keys, reloads, layout and offline mode. To run them yourself:
