@@ -2132,7 +2132,7 @@ for (let n = 1; n <= 9; n++) {
         if (gameWon || puzzleGenerating) return;
 
         if (!selectedCell) {
-            setStatusText("Select a cell first.", 2000);
+            sayAside("Select a cell first.", 2000);
             selectedNumber = n;
             updateNumberTileStyles();
             highlightSameNumbers(n);
@@ -2143,7 +2143,7 @@ for (let n = 1; n <= 9; n++) {
         const c = parseInt(selectedCell.dataset.col, 10);
 
         if (givenMask[r][c]) {
-            setStatusText("You can't change a given cell.", 2000);
+            sayAside("You can't change a given cell.", 2000);
             keepFocusOnSelectedCell();
             return;
         }
@@ -2159,7 +2159,7 @@ for (let n = 1; n <= 9; n++) {
             // could pass Guard Pencil and render on top of the answer,
             // illegibly overlapping it.
             if (getCurrentGrid()[r][c] !== 0) {
-                setStatusText("This cell is already filled in — no need for pencil marks here.", 2500);
+                sayAside("This cell is already filled in — no need for pencil marks here.", 2500);
                 keepFocusOnSelectedCell();
                 return;
             }
@@ -2270,7 +2270,7 @@ pencilToggle.addEventListener("click", () => {
     pencilToggle.setAttribute("aria-pressed", String(pencilMode));
     updateNumberTileStyles();
 
-    setStatusText(`Pencil Mode ${pencilMode ? "ON" : "OFF"}: ${pencilMode ? "Use it to note down all the numbers a cell could still be, instead of a final answer." : "Numbers you enter now go in as final answers again."}`);
+    sayAside(`Pencil Mode ${pencilMode ? "ON" : "OFF"}: ${pencilMode ? "Use it to note down all the numbers a cell could still be, instead of a final answer." : "Numbers you enter now go in as final answers again."}`);
 });
 
 const guardNotesToggle = document.getElementById("guardNotesToggle");
@@ -2281,7 +2281,7 @@ guardNotesToggle.addEventListener("click", () => {
     guardNotesToggle.classList.toggle("active", guardNotesMode);
     guardNotesToggle.setAttribute("aria-pressed", String(guardNotesMode));
 
-    setStatusText(`Guard Pencil ${guardNotesMode ? "ON" : "OFF"}: ${guardNotesMode ? "Prevents adding pencil marks that conflict with placed numbers." : "Allows manual pencil freedom."}`);
+    sayAside(`Guard Pencil ${guardNotesMode ? "ON" : "OFF"}: ${guardNotesMode ? "Prevents adding pencil marks that conflict with placed numbers." : "Allows manual pencil freedom."}`);
     
     saveGameState();
 });
@@ -2372,18 +2372,29 @@ function flashWrong(cell) {
     cell._wrongTimer = setTimeout(() => cell.classList.remove("wrong"), 1200);
 }
 
-// A refused digit or pencil mark: the cell turns red for a moment. If a
-// hint is on screen it stays put, so the player can read it again, and
-// screen readers hear the message from a hidden live region instead.
-// Otherwise the message shows in the status area as before.
-function reportMistake(cell, message, durationMs) {
-    flashWrong(cell);
-    if (hintStatusText && statusEl.textContent === hintStatusText) {
+// R9: a hint stays on screen until the player places a digit, fills or
+// clears pencil marks across the board, starts a new puzzle, or asks for
+// something else (another hint, Highlight Fullest). A message that only reacts to a
+// tap -- a refused digit or pencil mark, a tap with no cell selected, a
+// mode switched on or off -- doesn't replace it. While a hint shows, such
+// a message goes to a hidden live region, so screen readers still hear
+// it, and the button or the red cell shows it to everyone else. With no
+// hint on screen it shows in the status area as usual.
+function hintIsShowing() {
+    return Boolean(hintStatusText) && statusEl.textContent === hintStatusText;
+}
+function sayAside(message, durationMs = 0) {
+    if (hintIsShowing()) {
         srAnnounce.textContent = "";
         setTimeout(() => { srAnnounce.textContent = message; }, 50);
     } else {
         setStatusText(message, durationMs);
     }
+}
+// A refused digit or pencil mark: the cell turns red for a moment.
+function reportMistake(cell, message, durationMs) {
+    flashWrong(cell);
+    sayAside(message, durationMs);
 }
 
 function isBoardSolved() {
@@ -3457,22 +3468,19 @@ const KEYBOARD_SHORTCUTS = {
     h: "HintBtn",
     "?": "howToPlayBtn",
 };
-// New Game, Restart, and Clear Pencil Marks are destructive and already
-// have no undo/confirmation on a deliberate tap (flagged as a trade-off
-// when shortcuts first shipped) -- a stray keypress is a much easier way
-// to trigger one by accident than a tap on a physically separate button,
-// so these three specifically ask for confirmation before acting. The
-// other five shortcuts are all non-destructive (reversible or purely
-// informational), so they fire immediately like a normal tap.
-const CONFIRM_BEFORE_SHORTCUT = {
+// R3: one rule for asking. New Game, Restart, Clear Pencil Marks and a
+// level change ask first exactly when they would throw away work the
+// player entered in an unfinished puzzle: a placed digit or a pencil mark
+// (a pencil mark, for Clear Pencil Marks). The same rule holds for a tap,
+// a letter shortcut and the level menu. With nothing to lose, such as on
+// a finished puzzle, they act straight away.
+const CONFIRM_LOSING_PROGRESS = {
     newGameBtn: "Start a new game? This discards the current puzzle's progress.",
     restartBtn: "Restart this puzzle? This clears every number and pencil mark you've entered.",
     clearNotesBtn: "Clear all pencil marks across the board?",
+    difficultySelect: "Change the level? This starts a new puzzle and discards the current puzzle's progress.",
 };
-// A tap on one of these three buttons asks too, but only when it would
-// actually throw something away: a placed digit or a pencil mark for New
-// Game and Restart, a pencil mark for Clear Pencil Marks
-// (REQUIREMENTS.md R3). A shortcut has already asked, so it isn't asked twice.
+// A shortcut asks before it clicks its button, so the click doesn't ask again.
 let shortcutAlreadyConfirmed = false;
 function boardHasPlayerProgress() {
     if (!board.children.length || !puzzle.length) return false;
@@ -3486,7 +3494,7 @@ function confirmLosingProgress(buttonId) {
     // While a puzzle is being made, the old board is going away anyway.
     if (shortcutAlreadyConfirmed || gameWon || puzzleGenerating) return true;
     const wouldLose = buttonId === "clearNotesBtn" ? hasActivePencilMarksOnBoard() : boardHasPlayerProgress();
-    return !wouldLose || confirm(CONFIRM_BEFORE_SHORTCUT[buttonId]);
+    return !wouldLose || confirm(CONFIRM_LOSING_PROGRESS[buttonId]);
 }
 document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -3509,9 +3517,9 @@ document.addEventListener("keydown", (e) => {
         // A button that's switched off right now (while a new puzzle is
         // being made) ignores its shortcut too, without asking anything.
         if (document.getElementById(targetId).disabled) return;
-        const confirmMessage = CONFIRM_BEFORE_SHORTCUT[targetId];
-        if (confirmMessage && !confirm(confirmMessage)) return;
-        shortcutAlreadyConfirmed = Boolean(confirmMessage);
+        const asks = Boolean(CONFIRM_LOSING_PROGRESS[targetId]);
+        if (asks && !confirmLosingProgress(targetId)) return;
+        shortcutAlreadyConfirmed = asks;
         try {
             document.getElementById(targetId).click();
         } finally {
@@ -3667,8 +3675,7 @@ document.getElementById("highlightLeastBtn").addEventListener("click", () => {
 let difficultyOfShownPuzzle = difficultySelect.value;
 difficultySelect.addEventListener("change", async () => {
     const diff = difficultySelect.value;
-    if (!gameWon && !puzzleGenerating && boardHasPlayerProgress() &&
-        !confirm("Change the level? This starts a new puzzle and discards the current puzzle's progress.")) {
+    if (!confirmLosingProgress("difficultySelect")) {
         difficultySelect.value = difficultyOfShownPuzzle;
         return;
     }

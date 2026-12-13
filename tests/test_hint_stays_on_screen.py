@@ -1,9 +1,12 @@
-"""R5/R9: a wrong digit leaves the hint on screen and turns the cell red.
+"""R9: a hint stays on screen until the player changes the board or asks
+for something else, and a wrong digit turns its cell red.
 
 Reported live: after a hint, typing a wrong number replaced the hint text
 with "X doesn't belong in row Y, column Z", so the hint the player was
 following disappeared. The cell's red flash was also hidden: it lasted
 0.4 seconds, and on the hinted cell the hint's own colour covered it.
+Earlier, switching pencil marks on had wiped a hint the same way. Every
+message that only reacts to a tap now leaves a hint on screen.
 
 Checks, pressing the real Hint button and number tiles:
   - after Hint ×3, a wrong digit in the hinted cell leaves the status text
@@ -11,6 +14,9 @@ Checks, pressing the real Hint button and number tiles:
   - a screen reader still hears the message, from a hidden live region;
   - the red goes away again after a moment;
   - after Hint ×1, a wrong digit in another cell also leaves the hint;
+  - with a hint on screen, Pencil Mode and Guard Pencil switched on or off,
+    a number tapped with no cell selected and a digit typed on a given
+    cell all leave the hint text, and screen readers still hear them;
   - with no hint on screen, the message still shows in the status area.
 """
 import sys
@@ -111,7 +117,37 @@ def main():
         if not cell_state(page, *other)["wrong"]:
             failures.append("level 1: the cell with the wrong digit didn't turn red")
 
-        # 3. No hint on screen: the message still shows.
+        # 3. Other messages that only react to a tap leave the hint too.
+        fresh(page)
+        page.locator("#HintBtn").click()
+        hint_text = page.evaluate(STATUS)
+        given = page.evaluate(
+            """() => { for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (givenMask[r][c]) return [r, c]; }"""
+        )
+        def tap_number_with_no_selection():
+            page.evaluate("() => { if (selectedCell) selectedCell.classList.remove('selected'); selectedCell = null; }")
+            page.locator("#numberBar .number-tile").nth(0).click()
+        def digit_on_given():
+            page.locator(".cell").nth(given[0] * 9 + given[1]).click()
+            page.locator("#numberBar .number-tile").nth(0).click()
+        actions = [
+            ("Pencil Mode on", lambda: page.locator("#pencilToggle").click(), "Pencil Mode"),
+            ("Pencil Mode off", lambda: page.locator("#pencilToggle").click(), "Pencil Mode"),
+            ("Guard Pencil off", lambda: page.locator("#guardNotesToggle").click(), "Guard Pencil"),
+            ("Guard Pencil on", lambda: page.locator("#guardNotesToggle").click(), "Guard Pencil"),
+            ("a number with no cell selected", tap_number_with_no_selection, "Select a cell first"),
+            ("a digit on a given cell", digit_on_given, "given cell"),
+        ]
+        for name, act, said in actions:
+            act()
+            page.wait_for_timeout(150)
+            if page.evaluate(STATUS) != hint_text:
+                failures.append(f"{name}: replaced the hint text with {page.evaluate(STATUS)!r}")
+            announced = page.evaluate("() => document.getElementById('srAnnounce').textContent")
+            if said not in announced:
+                failures.append(f"{name}: screen readers weren't told: {announced!r}")
+
+        # 4. No hint on screen: the message still shows.
         fresh(page)
         empty = page.evaluate(
             """() => { const g = getCurrentGrid();
@@ -129,7 +165,7 @@ def main():
         for f in failures:
             print(" -", f)
         sys.exit(1)
-    print("OK: a wrong digit leaves the hint on screen and turns the cell red")
+    print("OK: a hint stays on screen through messages that only react to a tap, and a wrong digit turns its cell red")
 
 
 if __name__ == "__main__":
