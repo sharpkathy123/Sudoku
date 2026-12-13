@@ -202,7 +202,9 @@ History: items 7, 8, 10, 11, 12, 14, 15, 16, 17.
 - Hint offers the easiest step that applies, using the same technique list
   as the difficulty rater, ordered easiest first.
 - After a step has been shown in full, the next press moves on to the next
-  easiest step instead of repeating it or jumping to a harder one.
+  easiest step instead of repeating it or jumping to a harder one, unless
+  the player has since entered a wrong digit. A wrong digit shows the step
+  hasn't been made, so Hint stays on it and shows it in full again.
 - Hint never asks for a step that's already on the board, such as
   crossing off a mark that's already gone.
 - A step is shown again only when every step on the board has been shown
@@ -216,9 +218,9 @@ Tests: `testHintsGoEasiestFirstAndAlwaysFinish`,
 `testOneTechniqueListOrderedEasiestFirst`,
 `testHintMovesOnToNextEasiestSingle`, `testHintSkipsStepsAlreadyInPencilMarks`,
 `test_hint_progresses_past_seen_hints.py`,
-`test_hint_chains_eliminations.py`.
+`test_hint_chains_eliminations.py`, `test_hint_stays_after_mistake.py`.
 
-History: items 8, 10, 13, 14, 16, 17.
+History: items 8, 10, 13, 14, 16, 17, 22.
 
 ### R6. The game teaches, not only tells — ✅
 
@@ -1945,3 +1947,22 @@ The next status message, or a new puzzle, clears the win styling.
 **Verification:** in-page suite 29/29. `test_win_is_calm.py` now checks
 the festive message, that the status area keeps its height, that nothing
 new appears under the board, and that New Game clears the win styling.
+
+## 22. Hint moved on after a wrong digit — ✅ Fixed
+
+**Problem:** once Hint had shown a step in full (level 3), the next press
+moved on to a different step. That's right when the player has moved on,
+but it also happened when the player had just typed a wrong number, which
+the game refuses. The step hadn't been made, yet Hint went on to another
+one as if it had.
+
+**Fix (R5):** a refused wrong digit after a level-3 hint takes that step
+off the "already shown" list and sets the level so the next press shows
+the same step's level 3 again. A wrong digit at level 1 or 2 changes
+nothing, since the next press already goes on to the next level of the
+same step.
+
+**Verification:** in-page suite 29/29. New browser test
+`test_hint_stays_after_mistake.py` checks a wrong digit in the hinted cell
+and in another cell after level 3, a wrong digit at level 1, and that with
+no mistake the next press still moves on.

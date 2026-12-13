@@ -2174,6 +2174,15 @@ for (let n = 1; n <= 9; n++) {
         }
 
         if (n !== correctValue) {
+            // A wrong digit shows the player hasn't made the step Hint last
+            // showed in full, so Hint stays on it (REQUIREMENTS.md R5): the
+            // next press shows that step's level 3 again rather than moving
+            // on as if it had been made. At level 1 or 2 nothing needs
+            // changing; the next press already goes on to the next level.
+            if (currentHintState && currentHintLevel === 3) {
+                seenHintKeys.delete(currentHintState);
+                currentHintLevel = 2;
+            }
             flashWrong(selectedCell);
             setStatusText(`${n} doesn't belong in row ${r + 1}, column ${c + 1}. Try another number.`, 2000);
             selectedNumber = n;
