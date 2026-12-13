@@ -1,20 +1,24 @@
-"""R9: a win gives one calm signal, covers no control, and offers a next step.
+"""R9: a win gives one festive signal, covers no control, and names a next step.
 
 Before, a win fired confetti, a banner and a board glow at once, and the
 banner was fixed over the page where it could cover the controls on a
-short screen. Now the status line says the puzzle is complete, the board
-glows once (not at all under reduced motion), and a panel in the page
-flow under the board offers "Play Another Puzzle".
+short screen. Later a panel under the board repeated the message with its
+own Play Another Puzzle button, which felt out of place. Now the status
+area above the board says the puzzle is complete in festive styling and
+points to New Game (N), the board glows once (not at all under reduced
+motion), and nothing new appears under the board.
 
 Checked at a phone size and a small phone size, with reduced motion both
 on and off:
   - nothing is laid over the page (no canvas, no fixed overlay);
   - every button, the level menu and every number tile is still the top
     element at its own centre, so nothing covers it;
-  - the status line says the puzzle is complete;
-  - the win panel and its button are visible and keyboard reachable;
+  - the status area says the puzzle is complete, names New Game, and is
+    styled as a win, without changing its height;
+  - nothing is added under the board;
   - under reduced motion the board's glow doesn't animate;
-  - Play Another Puzzle starts a new puzzle without asking to confirm.
+  - New Game starts a new puzzle without asking to confirm, and the win
+    styling goes away.
 """
 import sys
 
@@ -58,8 +62,14 @@ def check(p, base_url, width, height, reduced, failures):
     )
     page.wait_for_timeout(200)
 
-    if page.evaluate("() => !document.getElementById('winPanel').hidden"):
-        failures.append(f"{tag}: the win panel shows before the puzzle is won")
+    if page.evaluate("() => document.getElementById('status').classList.contains('status-win')"):
+        failures.append(f"{tag}: the status area is styled as a win before the puzzle is won")
+    status_height = page.evaluate("() => document.getElementById('status').getBoundingClientRect().height")
+    below_board = page.evaluate(
+        """() => { const out = []; let el = board.nextElementSibling;
+                  for (; el; el = el.nextElementSibling) if (el.getBoundingClientRect().height > 0) out.push(el.id || el.tagName);
+                  return out; }"""
+    )
 
     placed = win_by_playing(page)
     page.wait_for_timeout(700)
@@ -69,9 +79,25 @@ def check(p, base_url, width, height, reduced, failures):
         browser.close()
         return
 
-    status = page.evaluate("() => document.getElementById('status').textContent")
-    if "Puzzle complete" not in status:
-        failures.append(f"{tag}: the status line doesn't say the puzzle is complete: {status!r}")
+    win = page.evaluate(
+        """() => { const s = document.getElementById('status');
+                  return { text: s.textContent, festive: s.classList.contains('status-win'),
+                           height: s.getBoundingClientRect().height,
+                           title: !!s.querySelector('.win-title') }; }"""
+    )
+    if "Puzzle complete" not in win["text"] or "New Game" not in win["text"]:
+        failures.append(f"{tag}: the status area doesn't say the puzzle is complete and name New Game: {win['text']!r}")
+    if not win["festive"] or not win["title"]:
+        failures.append(f"{tag}: the win message isn't styled as a win: {win}")
+    if abs(win["height"] - status_height) > 0.5:
+        failures.append(f"{tag}: the status area changed height on a win ({status_height} -> {win['height']})")
+    below_after = page.evaluate(
+        """() => { const out = []; let el = board.nextElementSibling;
+                  for (; el; el = el.nextElementSibling) if (el.getBoundingClientRect().height > 0) out.push(el.id || el.tagName);
+                  return out; }"""
+    )
+    if below_after != below_board:
+        failures.append(f"{tag}: something new appeared under the board on a win: {below_board} -> {below_after}")
 
     overlays = page.evaluate(
         """() => {
@@ -112,24 +138,6 @@ def check(p, base_url, width, height, reduced, failures):
     if covered:
         failures.append(f"{tag}: controls covered after a win: {covered}")
 
-    panel = page.evaluate(
-        """() => {
-            const panel = document.getElementById('winPanel');
-            const btn = document.getElementById('winNewGameBtn');
-            return {
-                hidden: panel.hidden,
-                text: document.getElementById('winMessage').textContent,
-                btnVisible: btn.getBoundingClientRect().height > 0,
-                tabindex: btn.getAttribute('tabindex'),
-                disabled: btn.disabled,
-            };
-        }"""
-    )
-    if panel["hidden"] or "Puzzle complete" not in panel["text"]:
-        failures.append(f"{tag}: the win panel isn't showing its message: {panel}")
-    if not panel["btnVisible"] or panel["tabindex"] != "0" or panel["disabled"]:
-        failures.append(f"{tag}: Play Another Puzzle isn't a visible, keyboard-reachable button: {panel}")
-
     if reduced:
         anim = page.evaluate(
             """() => {
@@ -141,19 +149,16 @@ def check(p, base_url, width, height, reduced, failures):
         if anim > 0.01:
             failures.append(f"{tag}: the win glow still animates under reduced motion ({anim}s)")
 
-    page.locator("#winNewGameBtn").focus()
+    page.locator("#newGameBtn").focus()
     page.keyboard.press("Enter")
     page.wait_for_function(
         "() => !puzzleGenerating && !gameWon && getCurrentGrid().flat().includes(0)",
         timeout=30000,
     )
     if dialogs:
-        failures.append(f"{tag}: Play Another Puzzle asked to confirm after a win: {dialogs}")
-    if page.evaluate("() => !document.getElementById('winPanel').hidden"):
-        failures.append(f"{tag}: the win panel stayed up on the new puzzle")
-    focus = page.evaluate("() => document.activeElement && document.activeElement.id")
-    if focus in (None, "", "winNewGameBtn"):
-        failures.append(f"{tag}: focus was lost when the win panel closed (activeElement {focus!r})")
+        failures.append(f"{tag}: New Game asked to confirm after a win: {dialogs}")
+    if page.evaluate("() => document.getElementById('status').classList.contains('status-win')"):
+        failures.append(f"{tag}: the win styling stayed on the new puzzle")
 
     browser.close()
 
@@ -170,7 +175,7 @@ def main():
         for f in failures:
             print(" -", f)
         sys.exit(1)
-    print("OK: a win shows one calm signal, covers no control, and offers Play Another Puzzle")
+    print("OK: a win shows one festive message above the board, covers no control, and names New Game")
 
 
 if __name__ == "__main__":

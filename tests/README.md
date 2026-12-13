@@ -239,8 +239,9 @@ test fails.
 - **`test_win_is_calm.py`** (requirement R9) — plays a puzzle to the win
   at two phone sizes, with and without reduced motion: nothing is laid
   over the page, every control is still the top element at its centre,
-  the status says the puzzle is complete, Play Another Puzzle is a
-  keyboard-reachable button that starts a new puzzle without asking, and
+  the status area above the board says the puzzle is complete in festive
+  styling and names New Game without changing height, nothing new appears
+  under the board, New Game then starts a new puzzle without asking, and
   the glow doesn't animate under reduced motion.
 - **`test_how_to_play.py`** (requirements R6 and R8) — How to Play opens
   by tap and by "?", moves focus in, blocks shortcuts to the board behind

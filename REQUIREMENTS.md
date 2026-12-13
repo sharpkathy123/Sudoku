@@ -315,10 +315,11 @@ History: items 10 (accessibility), 18.
 - A win gives one clear signal, keeps the controls working, and shows an
   obvious next step such as a new puzzle.
 
-Met. A win now gives one calm signal: the status line says the puzzle is
-complete, the board glows once (not at all with reduced motion), and a
-panel under the board offers Play Another Puzzle. Nothing is laid over the
-page, so every control stays visible and working.
+Met. A win now gives one festive signal in the place every message
+appears: the status area above the board says the puzzle is complete in
+bright styling and points to New Game (N), and the board glows once (not
+at all with reduced motion). Nothing is added under the board or laid over
+the page, so every control stays visible and working.
 
 Tests: `test_board_uses_available_space.py`, `test_board_fits_screen.py`,
 `test_hint_and_board_both_visible.py`, `test_status_height_stable.py`,
@@ -326,7 +327,7 @@ Tests: `test_board_uses_available_space.py`, `test_board_fits_screen.py`,
 `test_glow_visible_under_reduced_motion.py`, `test_tap_stops_glow.py`,
 `test_deselect_on_outside_tap.py`, `test_win_is_calm.py`.
 
-History: items 10 ("Win-state polish"), 18, 20.
+History: items 10 ("Win-state polish"), 18, 20, 21.
 
 ---
 
@@ -1925,3 +1926,22 @@ name it). New browser tests `test_hint_marks_named_cell.py` and
 `test_board_fits_screen.py`; `test_board_uses_available_space.py` now
 measures width-following in a window tall enough that height doesn't
 limit the board.
+
+## 21. The win repeated itself under the board — ✅ Fixed
+
+**Problem:** on a win, the status line said "Puzzle complete! Great job."
+and a panel under the board said it again, with its own Play Another
+Puzzle button next to the New Game button already at the top. Something
+suddenly appearing under the board, repeating what was above it, felt
+out of place.
+
+**Fix (R9):** the panel is gone. The win message stays in the status area
+above the board, where every other message appears, and is styled to feel
+like a finish: a coloured background, a large green "Puzzle complete!"
+that pops in (not under reduced motion), and a line pointing to New Game
+(N). The status area keeps its fixed height, so the board doesn't move.
+The next status message, or a new puzzle, clears the win styling.
+
+**Verification:** in-page suite 29/29. `test_win_is_calm.py` now checks
+the festive message, that the status area keeps its height, that nothing
+new appears under the board, and that New Game clears the win styling.

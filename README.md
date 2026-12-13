@@ -22,7 +22,7 @@ A clean, responsive Sudoku web application. It plays in any modern web browser, 
   * **Number Highlighting & Bolding:** Tapping a number highlights it across the board, and completed digits (all nine placed) are bold.
   * **New Game (N) & Restart (R):** Start a new puzzle at the current difficulty, or reset this one to its starting state. New Game, Restart, Clear Pencil Marks and changing the level ask first whenever they would throw away digits or pencil marks you've entered (their keyboard shortcuts always ask). While a new puzzle is being made, the board takes no input.
   * **How to Play (?):** The rules, how rows, columns and boxes are numbered, what every button does, and a glossary of every technique name a hint can use.
-  * **Visual Feedback:** Completed rows, columns and boxes glow. When you solve the puzzle, the status line says so, the board glows once, and a Play Another Puzzle button appears under the board. Nothing covers the controls, and reduced-motion settings are respected.
+  * **Visual Feedback:** Completed rows, columns and boxes glow. When you solve the puzzle, the message area above the board celebrates in bright colours and points to New Game, and the board glows once. Nothing covers the controls, and reduced-motion settings are respected.
 * **♿ Accessible:** Every control works by keyboard and has a shortcut. Screen readers hear each cell's digit or pencil marks, whether it's selected, and the real state of Pencil Mode and Guard Pencil. Text meets WCAG AA contrast and every control is at least 24 pixels square.
 
 ---
