@@ -13,7 +13,7 @@ play at all. This checks:
 - Number tiles are focusable, have role="button", and an aria-label.
 - #status is an ARIA live region, so hint/status text is announced.
 - Pencil Mode / Guard Pencil toggles expose aria-pressed, kept in sync.
-- The win panel stays hidden until an actual win.
+- The status area isn't styled as a win until an actual win.
 - The page has exactly one <h1> (was an un-preceded <h2>) inside a <main>
   landmark.
 """
@@ -58,9 +58,9 @@ def main():
         if status_role != "status" or status_live != "polite":
             failures.append(f"#status isn't a polite live region: role={status_role!r}, aria-live={status_live!r}")
 
-        # Win panel hidden until a win.
-        if not page.evaluate("() => document.getElementById('winPanel').hidden"):
-            failures.append("#winPanel shows before the puzzle is won")
+        # No win styling until a win.
+        if page.evaluate("() => document.getElementById('status').classList.contains('status-win')"):
+            failures.append("#status is styled as a win before the puzzle is won")
 
         # Board semantics.
         board_role, board_label = page.evaluate(
