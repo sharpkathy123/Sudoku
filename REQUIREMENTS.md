@@ -129,8 +129,11 @@ History: items 10, 11.
   complete.
 - A damaged save is never resumed. The player gets a fresh puzzle instead
   of a broken board.
-- Anything that throws work away (New Game, Restart, Clear Pencil Marks)
-  takes a deliberate action.
+- Anything that throws work away (New Game, Restart, Clear Pencil Marks,
+  a level change) asks first exactly when there is work to lose: a digit
+  or pencil mark the player entered in an unfinished puzzle. One rule
+  covers a tap, a keyboard shortcut and the level menu. With nothing to
+  lose, such as on a finished puzzle, it acts straight away.
 - The board takes no input while a new puzzle is being made, by tap, key
   or the level menu, so nothing the player enters can be thrown away when
   the new puzzle appears.
@@ -140,10 +143,11 @@ board's buttons (Restart, Clear Pencil Marks, Highlight Fullest,
 Auto-Pencil, Hint) take no input of any kind: taps, digit and arrow keys,
 and letter shortcuts. A second New Game or a level change while one is
 being made takes over, and the board stays locked until the newest puzzle
-is on it. New Game, Restart and Clear Pencil Marks ask first whenever they
-would throw something away, whether tapped or pressed as a shortcut
-(shortcuts always ask), and so does changing the level when the board has
-progress. With nothing to lose, a tap acts straight away.
+is on it. New Game, Restart, Clear Pencil Marks and a level change ask
+first exactly when they would throw away a digit or pencil mark the
+player entered in an unfinished puzzle, through one function
+(`confirmLosingProgress()`) whether tapped, pressed as a shortcut or
+picked from the level menu. With nothing to lose, they act straight away.
 
 Tests: `test_resume_restores_board_exactly.py`,
 `testDamagedSavesAreRejected`, `testStatePersistence`,
@@ -151,7 +155,7 @@ Tests: `test_resume_restores_board_exactly.py`,
 `test_destructive_shortcuts_confirm.py`,
 `test_no_input_while_generating.py`.
 
-History: items 10, 13, 18.
+History: items 10, 13, 18, 24.
 
 ## Hints
 
@@ -281,6 +285,8 @@ History: item 1.
 - Every control can be reached and used by keyboard, and has a shortcut.
 - Focus is always visible and stays where the player expects.
 - Each cell and control announces its value and state correctly.
+- Every message reaches screen readers, including one that stays off the
+  screen so it doesn't replace a hint.
 - Text meets WCAG AA contrast (4.5:1, or 3:1 for large text) on every
   background it can sit on, highlights included, and every control and
   cell is at least 24 by 24 pixels (WCAG 2.2 AA). The 44-pixel size often
@@ -291,7 +297,8 @@ Met. Guard Pencil and Pencil Mode tell screen readers their real state,
 also after resuming. Each cell announces its digit or its pencil marks and
 whether it's selected, and the board is read as nine rows of nine. Each
 number tile says whether it enters a digit or a pencil mark. Soft text and
-pencil-mark colors were darkened to meet contrast.
+pencil-mark colors were darkened to meet contrast. A message that doesn't
+replace a hint on screen (see R9) is read out from a hidden live region.
 
 Tests: `test_keyboard_accessibility.py`, `test_keyboard_shortcuts.py`,
 `test_board_shortcut.py`, `test_all_buttons_tab_reachable.py`,
@@ -300,9 +307,9 @@ Tests: `test_keyboard_accessibility.py`, `test_keyboard_shortcuts.py`,
 `test_roving_tabindex_follows_click.py`,
 `test_pencil_toggle_keeps_selection_visible.py`,
 `test_screen_reader_state.py`, `test_targets_and_contrast.py`,
-`test_how_to_play.py`.
+`test_how_to_play.py`, `test_hint_stays_on_screen.py`.
 
-History: items 10 (accessibility), 18.
+History: items 10 (accessibility), 18, 23.
 
 ### R9. The screen stays clear and calm, through to the win — ✅
 
@@ -311,6 +318,11 @@ History: items 10 (accessibility), 18.
   its width, so playing never means scrolling the board back into view,
   and quick taps never zoom or scroll the page.
 - Status messages never push the board around.
+- A hint stays on screen until the player places a digit, fills or clears
+  pencil marks across the board, starts a new puzzle or asks for something
+  else. Messages that only react to a tap (a mistake, a mode switched on
+  or off, a tap with nothing selected) never replace it.
+- A mistake shows on its cell, in red for a moment.
 - Highlights use one consistent set of colors, and effects such as glow
   stop when the player moves on and respect reduced-motion settings.
 - Tapping outside the board clears the selection.
@@ -327,9 +339,10 @@ Tests: `test_board_uses_available_space.py`, `test_board_fits_screen.py`,
 `test_hint_and_board_both_visible.py`, `test_status_height_stable.py`,
 `test_visual_overhaul_colors_and_motion.py`,
 `test_glow_visible_under_reduced_motion.py`, `test_tap_stops_glow.py`,
-`test_deselect_on_outside_tap.py`, `test_win_is_calm.py`.
+`test_deselect_on_outside_tap.py`, `test_win_is_calm.py`,
+`test_hint_stays_on_screen.py`.
 
-History: items 10 ("Win-state polish"), 18, 20, 21.
+History: items 10 ("Win-state polish"), 18, 20, 21, 23.
 
 ---
 
@@ -1966,3 +1979,46 @@ same step.
 `test_hint_stays_after_mistake.py` checks a wrong digit in the hinted cell
 and in another cell after level 3, a wrong digit at level 1, and that with
 no mistake the next press still moves on.
+
+## 23. Small messages wiped the hint off the screen — ✅ Fixed
+
+**Problem:** after a hint, typing a wrong number replaced the hint text
+with "X doesn't belong in row Y, column Z", so the hint the player was
+following disappeared. It was one case of a wider pattern: every message
+went into the one status area and replaced whatever was there, so
+switching Pencil Mode on (reported earlier), Guard Pencil, or tapping a
+number with no cell selected wiped a hint the same way. The red flash on
+a wrong digit's cell was also easy to miss: it lasted 0.4 seconds, and on
+the hinted cell the hint's own colour covered it completely.
+
+**Fix (R9):** a hint stays on screen until the player places a digit,
+fills or clears pencil marks across the board, starts a new puzzle, or
+asks for something else. Messages that only react to a tap go through
+`sayAside()`: while a hint shows, they go to a hidden live region
+(`#srAnnounce`) so screen readers still hear them, and the toggle's label
+or the red cell shows them to everyone else. With no hint on screen they
+show in the status area as before. `reportMistake()` turns the cell red
+for 1.2 seconds, with a red border, and the red now wins over every
+highlight.
+
+**Verification:** in-page suite 29/29. New browser test
+`test_hint_stays_on_screen.py`.
+
+## 24. N warned about losing progress on a finished puzzle — ✅ Fixed
+
+**Problem:** pressing N after finishing a puzzle asked "Start a new game?
+This discards the current puzzle's progress.", though there was nothing
+to lose. The New Game button didn't ask, but the N key did: taps,
+shortcuts and the level menu each had their own rule for when to ask.
+
+**Fix (R3):** one rule, in `confirmLosingProgress()`, for every way of
+starting over: ask exactly when a digit or pencil mark the player entered
+in an unfinished puzzle would be lost. Taps, the N, R and C shortcuts and
+the level menu all use it. A stray keypress on a board with work on it
+still asks. On a finished or untouched puzzle nothing is lost, so nothing
+asks.
+
+**Verification:** `test_destructive_shortcuts_confirm.py` now checks that
+R doesn't ask on an untouched puzzle, asks (and can be cancelled) once a
+digit is entered, and that N on a finished puzzle starts a new one
+without asking.

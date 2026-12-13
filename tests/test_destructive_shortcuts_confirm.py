@@ -1,13 +1,12 @@
-"""Regression test: the New Game, Restart, and Clear Pencil Marks keyboard
-shortcuts ask for confirmation before acting; the other five don't.
+"""R3: New Game, Restart and Clear Pencil Marks ask first exactly when
+they would throw away work in an unfinished puzzle, by tap or by shortcut.
 
-Flagged as a trade-off when letter shortcuts first shipped: these three
-targets are destructive and already have no undo/confirmation on a
-deliberate tap, so a stray keypress became a much easier way to trigger
-one by accident than a tap on a physically separate button. Resolved by
-asking the user, who chose "confirm" over "don't ship a shortcut for
-these at all". A cancelled confirmation must leave the game state
-untouched.
+When letter shortcuts first shipped, these three shortcuts always asked,
+because a stray keypress is easier than a stray tap. That also meant
+pressing N on a finished puzzle warned about losing progress when there
+was none. Now a shortcut follows the same rule as a tap: it asks only when
+a placed digit or pencil mark would be lost. A cancelled confirmation must
+leave the game state untouched, and the other five shortcuts never ask.
 """
 import sys
 
@@ -40,18 +39,13 @@ def main():
         )
         page.wait_for_timeout(300)
 
-        # Cancelling the confirm dialog must leave the puzzle untouched.
-        before_puzzle = page.evaluate("() => JSON.stringify(puzzle)")
-        page.keyboard.press("r")  # Restart
+        # Nothing entered yet: Restart has nothing to lose, so it doesn't ask.
+        page.keyboard.press("r")
         page.wait_for_timeout(100)
-        after_cancelled = page.evaluate("() => JSON.stringify(puzzle)")
+        if dialog_messages:
+            failures.append(f"'r' asked to confirm on an untouched puzzle: {dialog_messages}")
 
-        if not dialog_messages:
-            failures.append("'r' didn't show a confirmation dialog at all")
-        if before_puzzle != after_cancelled:
-            failures.append("Restart happened even though the confirmation dialog was cancelled")
-
-        # Fill in one empty cell so Restart accepted has something visible to undo.
+        # Fill in one empty cell so there is something to lose.
         page.evaluate(
             """() => {
                 outer:
@@ -67,6 +61,15 @@ def main():
             }"""
         )
         filled_before = page.evaluate("() => getCurrentGrid().flat().filter(v => v !== 0).length")
+
+        # Cancelling the confirm dialog must leave the board untouched.
+        dialog_messages.clear()
+        page.keyboard.press("r")
+        page.wait_for_timeout(100)
+        if not dialog_messages:
+            failures.append("'r' didn't ask to confirm with a digit entered")
+        if page.evaluate("() => getCurrentGrid().flat().filter(v => v !== 0).length") != filled_before:
+            failures.append("Restart happened even though the confirmation dialog was cancelled")
 
         # Accepting the confirmation must actually restart.
         dialog_mode["accept"] = True
@@ -84,6 +87,24 @@ def main():
                 f"(filled cells: {filled_before} -> {filled_after}, givens: {given_count})"
             )
 
+        # A finished puzzle has nothing to lose: N starts a new one without asking.
+        dialog_messages.clear()
+        page.evaluate(
+            """() => {
+                for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+                    if (getCurrentGrid()[r][c] === 0) {
+                        onCellClick(board.children[r * 9 + c]);
+                        numberBar.children[solution[r][c] - 1].click();
+                    }
+                }
+            }"""
+        )
+        page.wait_for_function("() => gameWon", timeout=5000)
+        page.keyboard.press("n")
+        page.wait_for_function("() => !puzzleGenerating && !gameWon", timeout=30000)
+        if dialog_messages:
+            failures.append(f"'n' asked to confirm after the puzzle was finished: {dialog_messages}")
+
         # Non-destructive shortcuts must NOT show any confirmation dialog.
         dialog_messages.clear()
         page.keyboard.press("p")
@@ -98,12 +119,12 @@ def main():
         browser.close()
 
     if failures:
-        print("FAIL: destructive keyboard shortcuts aren't properly gated:")
+        print("FAIL: destructive keyboard shortcuts don't follow the asking rule:")
         for f in failures:
             print("  -", f)
         sys.exit(1)
 
-    print("PASS: New Game/Restart/Clear Pencil Marks shortcuts ask for confirmation; the rest don't")
+    print("PASS: New Game/Restart/Clear Pencil Marks shortcuts ask only when work would be lost; the rest never ask")
 
 
 if __name__ == "__main__":
