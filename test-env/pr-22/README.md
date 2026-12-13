@@ -1,6 +1,6 @@
 # 🧩 Mobile-Friendly Sudoku
 
-A clean, responsive Sudoku web application optimized for mobile devices (iOS/Android) and desktop web browsers. Built with pure HTML, CSS, and vanilla JavaScript—no external dependencies, frameworks, or build steps required. Just two files: `index.html` (the entire game) and `sw.js` (the Service Worker that makes offline play possible — a Service Worker can only be registered from its own file, so this is the one thing that can't live inline).
+A clean, responsive Sudoku web application. It plays in any modern web browser, on a computer, tablet or phone, and can also be installed as an app on iOS and Android, where it works offline (see [Adding to Home Screen](#-adding-to-home-screen-offline-play)). Built with pure HTML, CSS, and vanilla JavaScript—no external dependencies, frameworks, or build steps required. Just two files: `index.html` (the entire game) and `sw.js` (the Service Worker that makes offline play possible — a Service Worker can only be registered from its own file, so this is the one thing that can't live inline).
 
 👉 **[Play Sudoku Live Here](https://sharpkathy123.github.io/Sudoku/)**
 
