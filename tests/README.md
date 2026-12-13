@@ -147,6 +147,10 @@ test fails.
 - **`test_all_buttons_tab_reachable.py`** — every button has an explicit
   `tabindex`, so Tab reaches it on iOS even without Full Keyboard Access
   turned on (which otherwise makes Tab skip plain buttons entirely).
+- **`test_wrong_digit_keeps_hint.py`** (requirement R9) — after a hint,
+  a wrong digit leaves the hint text on screen, turns the cell red (over
+  the hint's own colour) for a moment, and is still announced to screen
+  readers; with no hint showing, the message shows as before.
 - **`test_hint_stays_after_mistake.py`** (requirement R5) — after Hint
   shows a step in full, a wrong digit (in the hinted cell or another one)
   keeps the next press on the same step at level 3; a wrong digit at

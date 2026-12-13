@@ -311,6 +311,8 @@ History: items 10 (accessibility), 18.
   its width, so playing never means scrolling the board back into view,
   and quick taps never zoom or scroll the page.
 - Status messages never push the board around.
+- A mistake shows on its cell, in red for a moment, and leaves a hint that
+  is on screen in place.
 - Highlights use one consistent set of colors, and effects such as glow
   stop when the player moves on and respect reduced-motion settings.
 - Tapping outside the board clears the selection.
@@ -327,9 +329,10 @@ Tests: `test_board_uses_available_space.py`, `test_board_fits_screen.py`,
 `test_hint_and_board_both_visible.py`, `test_status_height_stable.py`,
 `test_visual_overhaul_colors_and_motion.py`,
 `test_glow_visible_under_reduced_motion.py`, `test_tap_stops_glow.py`,
-`test_deselect_on_outside_tap.py`, `test_win_is_calm.py`.
+`test_deselect_on_outside_tap.py`, `test_win_is_calm.py`,
+`test_wrong_digit_keeps_hint.py`.
 
-History: items 10 ("Win-state polish"), 18, 20, 21.
+History: items 10 ("Win-state polish"), 18, 20, 21, 23.
 
 ---
 
@@ -1966,3 +1969,21 @@ same step.
 `test_hint_stays_after_mistake.py` checks a wrong digit in the hinted cell
 and in another cell after level 3, a wrong digit at level 1, and that with
 no mistake the next press still moves on.
+
+## 23. A wrong digit wiped the hint off the screen — ✅ Fixed
+
+**Problem:** after a hint, typing a wrong number replaced the hint text
+with "X doesn't belong in row Y, column Z", so the hint the player was
+following disappeared. The red flash on the cell was easy to miss: it
+lasted 0.4 seconds, and on the hinted cell the hint's own colour covered
+it completely.
+
+**Fix (R9):** `reportMistake()` turns the cell red for 1.2 seconds, with a
+red border, and the red now wins over every highlight. If a hint is on
+screen, its text stays, and screen readers hear the message from a hidden
+live region (`#srAnnounce`). With no hint on screen, the message shows in
+the status area as before. A refused pencil mark under Guard Pencil works
+the same way.
+
+**Verification:** in-page suite 29/29. New browser test
+`test_wrong_digit_keeps_hint.py`.

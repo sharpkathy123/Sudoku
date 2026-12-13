@@ -12,7 +12,7 @@ A clean, responsive Sudoku web application. It plays in any modern web browser, 
 * **🌐 Real Offline Support:** A Service Worker (`sw.js`) caches the app after your first visit, so it keeps working with no connection, Airplane Mode included. (It needs one visit online first, like any offline-capable app.)
 * **📲 PWA & Home Screen Ready:** Includes web app configuration, black translucent status bar styling, and a canvas-drawn app icon.
 * **💾 Automatic Progress Saving:** Saves your filled cells, pencil marks, Guard Pencil setting and difficulty to `localStorage`, so closing or refreshing the app picks up exactly where you left off. A damaged save is replaced with a fresh puzzle instead of a broken board.
-* **✅ Only Correct Digits Land:** A wrong digit is refused with a plain message naming the cell. There's no mistake counter and the board doesn't change.
+* **✅ Only Correct Digits Land:** A wrong digit is refused and its cell turns red for a moment. If a hint is showing, it stays on screen; otherwise a plain message names the cell. There's no mistake counter and the board doesn't change.
 * **🧰 Gameplay Helpers:**
   * **Pencil Mode (P):** Write small pencil marks instead of final answers.
   * **Auto-Pencil (A):** Fills every empty cell that has no marks with the digits its row, column and box still allow. Cells where you've written your own marks are left alone. It doesn't apply eliminations from earlier hints, so what you see is plain candidates you can check yourself.
