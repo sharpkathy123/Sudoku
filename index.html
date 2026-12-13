@@ -205,7 +205,8 @@ window.addEventListener('DOMContentLoaded', () => {
     --hint-trace-bg: #ddd6fe;
     --hint-trace-outline: #7c3aed;
     --hint-unit-bg: #ede9fe;
-    --wrong-bg: #fee2e2;
+    --wrong-bg: #fecaca;
+    --wrong-outline: #dc2626;
 
     /* Sized to fill nearly all of the available viewport width (not a
        fixed fraction chosen for one device), capped so the board stays a
@@ -556,10 +557,6 @@ button:disabled {
     z-index: 3;
 }
 
-.cell.wrong {
-    background: var(--wrong-bg);
-}
-
 .cell.box-right {
     border-right: 2px solid var(--border-strong);
 }
@@ -602,6 +599,15 @@ button:disabled {
     background: var(--hint-trace-bg) !important;
     outline: 2px solid var(--hint-trace-outline);
     z-index: 1;
+}
+
+/* A refused digit or pencil mark turns its cell red for a moment
+   (flashWrong). It comes after every highlight and wins over them, since
+   the cell a hint is about is the likeliest place for a wrong digit and
+   its hint-trace colour used to hide the red completely. */
+.cell.wrong {
+    background: var(--wrong-bg) !important;
+    box-shadow: inset 0 0 0 3px var(--wrong-outline);
 }
 
 .pencil-container {
@@ -794,6 +800,9 @@ button:disabled {
     </div>
 
     <div id="boardRows" class="sr-rows"></div>
+    <!-- Tells screen readers about a refused digit while a hint stays on
+         screen in #status (see reportMistake()). Takes no space. -->
+    <div id="srAnnounce" class="sr-rows" role="status" aria-live="polite"></div>
     <div class="board" id="board" role="grid" aria-label="Sudoku board" title="Keyboard shortcut: B jumps here from any button"></div>
 
     
@@ -810,7 +819,7 @@ button:disabled {
         <p>Hints name places this way: rows are numbered 1 to 9 from the top, columns 1 to 9 from the left, and boxes 1 to 9 across and then down, so Box 1 is top left and Box 9 is bottom right.</p>
         <h3>Playing</h3>
         <ul>
-            <li><strong>Place a digit:</strong> tap a cell, then a number below the board, or type 1 to 9. Only the right digit goes in; a wrong one is refused with a message and the board doesn't change.</li>
+            <li><strong>Place a digit:</strong> tap a cell, then a number below the board, or type 1 to 9. Only the right digit goes in; a wrong one is refused, its cell turns red for a moment, and the board doesn't change. A hint on screen stays there.</li>
             <li><strong>Pencil Mode (P):</strong> numbers become small pencil marks, the digits you think a cell could still be.</li>
             <li><strong>Guard Pencil (G):</strong> stops you adding a pencil mark that clashes with a digit already in the same row, column or box.</li>
             <li><strong>Auto‑Pencil (A):</strong> fills every empty cell that has no marks with the digits its row, column and box still allow.</li>
@@ -867,6 +876,8 @@ let seenHintKeys = new Set();
 
 // The hint the last Hint press showed (read by the browser tests).
 let lastShownHint = null;
+// The status text of the hint on screen, so a mistake can leave it there.
+let hintStatusText = null;
 
 // Key under which a hint goes into seenHintKeys. Placements are keyed by
 // cell alone (the same digit in the same cell is the same move whichever
@@ -1112,6 +1123,7 @@ const HINT_CASCADE = [
 const board = document.getElementById("board");
 const numberBar = document.getElementById("numberBar");
 const statusEl = document.getElementById("status");
+const srAnnounce = document.getElementById("srAnnounce");
 const difficultySelect = document.getElementById("difficulty");
 
 // R6: every technique name a hint can use, in the order Hint tries them,
@@ -2120,7 +2132,7 @@ for (let n = 1; n <= 9; n++) {
         if (gameWon || puzzleGenerating) return;
 
         if (!selectedCell) {
-            setStatusText("Select a cell first.", 2000);
+            sayAside("Select a cell first.", 2000);
             selectedNumber = n;
             updateNumberTileStyles();
             highlightSameNumbers(n);
@@ -2131,7 +2143,7 @@ for (let n = 1; n <= 9; n++) {
         const c = parseInt(selectedCell.dataset.col, 10);
 
         if (givenMask[r][c]) {
-            setStatusText("You can't change a given cell.", 2000);
+            sayAside("You can't change a given cell.", 2000);
             keepFocusOnSelectedCell();
             return;
         }
@@ -2147,7 +2159,7 @@ for (let n = 1; n <= 9; n++) {
             // could pass Guard Pencil and render on top of the answer,
             // illegibly overlapping it.
             if (getCurrentGrid()[r][c] !== 0) {
-                setStatusText("This cell is already filled in — no need for pencil marks here.", 2500);
+                sayAside("This cell is already filled in — no need for pencil marks here.", 2500);
                 keepFocusOnSelectedCell();
                 return;
             }
@@ -2157,8 +2169,7 @@ for (let n = 1; n <= 9; n++) {
                 const isCurrentlyActive = digits && digits[n] && digits[n].classList.contains("active");
 
                 if (!isCurrentlyActive && !isSafe(getCurrentGrid(), r, c, n)) {
-                    flashWrong(selectedCell);
-                    setStatusText(`Number ${n} conflicts with this row, column, or box!`, 3000);
+                    reportMistake(selectedCell, `Number ${n} conflicts with this row, column, or box!`, 3000);
                     keepFocusOnSelectedCell();
                     return;
                 }
@@ -2183,8 +2194,7 @@ for (let n = 1; n <= 9; n++) {
                 seenHintKeys.delete(currentHintState);
                 currentHintLevel = 2;
             }
-            flashWrong(selectedCell);
-            setStatusText(`${n} doesn't belong in row ${r + 1}, column ${c + 1}. Try another number.`, 2000);
+            reportMistake(selectedCell, `${n} doesn't belong in row ${r + 1}, column ${c + 1}. Try another number.`, 2000);
             selectedNumber = n;
             updateNumberTileStyles();
             highlightSameNumbers(n);
@@ -2260,7 +2270,7 @@ pencilToggle.addEventListener("click", () => {
     pencilToggle.setAttribute("aria-pressed", String(pencilMode));
     updateNumberTileStyles();
 
-    setStatusText(`Pencil Mode ${pencilMode ? "ON" : "OFF"}: ${pencilMode ? "Use it to note down all the numbers a cell could still be, instead of a final answer." : "Numbers you enter now go in as final answers again."}`);
+    sayAside(`Pencil Mode ${pencilMode ? "ON" : "OFF"}: ${pencilMode ? "Use it to note down all the numbers a cell could still be, instead of a final answer." : "Numbers you enter now go in as final answers again."}`);
 });
 
 const guardNotesToggle = document.getElementById("guardNotesToggle");
@@ -2271,7 +2281,7 @@ guardNotesToggle.addEventListener("click", () => {
     guardNotesToggle.classList.toggle("active", guardNotesMode);
     guardNotesToggle.setAttribute("aria-pressed", String(guardNotesMode));
 
-    setStatusText(`Guard Pencil ${guardNotesMode ? "ON" : "OFF"}: ${guardNotesMode ? "Prevents adding pencil marks that conflict with placed numbers." : "Allows manual pencil freedom."}`);
+    sayAside(`Guard Pencil ${guardNotesMode ? "ON" : "OFF"}: ${guardNotesMode ? "Prevents adding pencil marks that conflict with placed numbers." : "Allows manual pencil freedom."}`);
     
     saveGameState();
 });
@@ -2358,7 +2368,33 @@ function autoFillAllPencils() {
 
 function flashWrong(cell) {
     cell.classList.add("wrong");
-    setTimeout(() => cell.classList.remove("wrong"), 400);
+    clearTimeout(cell._wrongTimer);
+    cell._wrongTimer = setTimeout(() => cell.classList.remove("wrong"), 1200);
+}
+
+// R9: a hint stays on screen until the player places a digit, fills or
+// clears pencil marks across the board, starts a new puzzle, or asks for
+// something else (another hint, Highlight Fullest). A message that only reacts to a
+// tap -- a refused digit or pencil mark, a tap with no cell selected, a
+// mode switched on or off -- doesn't replace it. While a hint shows, such
+// a message goes to a hidden live region, so screen readers still hear
+// it, and the button or the red cell shows it to everyone else. With no
+// hint on screen it shows in the status area as usual.
+function hintIsShowing() {
+    return Boolean(hintStatusText) && statusEl.textContent === hintStatusText;
+}
+function sayAside(message, durationMs = 0) {
+    if (hintIsShowing()) {
+        srAnnounce.textContent = "";
+        setTimeout(() => { srAnnounce.textContent = message; }, 50);
+    } else {
+        setStatusText(message, durationMs);
+    }
+}
+// A refused digit or pencil mark: the cell turns red for a moment.
+function reportMistake(cell, message, durationMs) {
+    flashWrong(cell);
+    sayAside(message, durationMs);
 }
 
 function isBoardSolved() {
@@ -3095,6 +3131,7 @@ function showHint() {
     } else {
         setStatusText(`💡 Hint 3 of 3 (${method}): ${tier3}`);
     }
+    hintStatusText = statusEl.textContent;
 }
 
 /* ==========================================================================
@@ -3431,22 +3468,19 @@ const KEYBOARD_SHORTCUTS = {
     h: "HintBtn",
     "?": "howToPlayBtn",
 };
-// New Game, Restart, and Clear Pencil Marks are destructive and already
-// have no undo/confirmation on a deliberate tap (flagged as a trade-off
-// when shortcuts first shipped) -- a stray keypress is a much easier way
-// to trigger one by accident than a tap on a physically separate button,
-// so these three specifically ask for confirmation before acting. The
-// other five shortcuts are all non-destructive (reversible or purely
-// informational), so they fire immediately like a normal tap.
-const CONFIRM_BEFORE_SHORTCUT = {
+// R3: one rule for asking. New Game, Restart, Clear Pencil Marks and a
+// level change ask first exactly when they would throw away work the
+// player entered in an unfinished puzzle: a placed digit or a pencil mark
+// (a pencil mark, for Clear Pencil Marks). The same rule holds for a tap,
+// a letter shortcut and the level menu. With nothing to lose, such as on
+// a finished puzzle, they act straight away.
+const CONFIRM_LOSING_PROGRESS = {
     newGameBtn: "Start a new game? This discards the current puzzle's progress.",
     restartBtn: "Restart this puzzle? This clears every number and pencil mark you've entered.",
     clearNotesBtn: "Clear all pencil marks across the board?",
+    difficultySelect: "Change the level? This starts a new puzzle and discards the current puzzle's progress.",
 };
-// A tap on one of these three buttons asks too, but only when it would
-// actually throw something away: a placed digit or a pencil mark for New
-// Game and Restart, a pencil mark for Clear Pencil Marks
-// (REQUIREMENTS.md R3). A shortcut has already asked, so it isn't asked twice.
+// A shortcut asks before it clicks its button, so the click doesn't ask again.
 let shortcutAlreadyConfirmed = false;
 function boardHasPlayerProgress() {
     if (!board.children.length || !puzzle.length) return false;
@@ -3460,7 +3494,7 @@ function confirmLosingProgress(buttonId) {
     // While a puzzle is being made, the old board is going away anyway.
     if (shortcutAlreadyConfirmed || gameWon || puzzleGenerating) return true;
     const wouldLose = buttonId === "clearNotesBtn" ? hasActivePencilMarksOnBoard() : boardHasPlayerProgress();
-    return !wouldLose || confirm(CONFIRM_BEFORE_SHORTCUT[buttonId]);
+    return !wouldLose || confirm(CONFIRM_LOSING_PROGRESS[buttonId]);
 }
 document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -3483,9 +3517,9 @@ document.addEventListener("keydown", (e) => {
         // A button that's switched off right now (while a new puzzle is
         // being made) ignores its shortcut too, without asking anything.
         if (document.getElementById(targetId).disabled) return;
-        const confirmMessage = CONFIRM_BEFORE_SHORTCUT[targetId];
-        if (confirmMessage && !confirm(confirmMessage)) return;
-        shortcutAlreadyConfirmed = Boolean(confirmMessage);
+        const asks = Boolean(CONFIRM_LOSING_PROGRESS[targetId]);
+        if (asks && !confirmLosingProgress(targetId)) return;
+        shortcutAlreadyConfirmed = asks;
         try {
             document.getElementById(targetId).click();
         } finally {
@@ -3641,8 +3675,7 @@ document.getElementById("highlightLeastBtn").addEventListener("click", () => {
 let difficultyOfShownPuzzle = difficultySelect.value;
 difficultySelect.addEventListener("change", async () => {
     const diff = difficultySelect.value;
-    if (!gameWon && !puzzleGenerating && boardHasPlayerProgress() &&
-        !confirm("Change the level? This starts a new puzzle and discards the current puzzle's progress.")) {
+    if (!confirmLosingProgress("difficultySelect")) {
         difficultySelect.value = difficultyOfShownPuzzle;
         return;
     }
