@@ -147,10 +147,12 @@ test fails.
 - **`test_all_buttons_tab_reachable.py`** — every button has an explicit
   `tabindex`, so Tab reaches it on iOS even without Full Keyboard Access
   turned on (which otherwise makes Tab skip plain buttons entirely).
-- **`test_wrong_digit_keeps_hint.py`** (requirement R9) — after a hint,
-  a wrong digit leaves the hint text on screen, turns the cell red (over
-  the hint's own colour) for a moment, and is still announced to screen
-  readers; with no hint showing, the message shows as before.
+- **`test_hint_stays_on_screen.py`** (requirement R9) — after a hint, a
+  wrong digit leaves the hint text on screen and turns the cell red (over
+  the hint's own colour) for a moment; switching Pencil Mode or Guard
+  Pencil, tapping a number with no cell selected and typing on a given
+  cell also leave the hint, and screen readers still hear each message;
+  with no hint showing, the message shows as before.
 - **`test_hint_stays_after_mistake.py`** (requirement R5) — after Hint
   shows a step in full, a wrong digit (in the hinted cell or another one)
   keeps the next press on the same step at level 3; a wrong digit at
@@ -175,10 +177,11 @@ test fails.
 - **`test_board_shortcut.py`** — "B" jumps keyboard focus straight onto
   the board (the previously selected cell, or the roving tab-stop cell if
   none), from anywhere else on the page.
-- **`test_destructive_shortcuts_confirm.py`** — the New Game, Restart, and
-  Clear Pencil Marks keyboard shortcuts show a confirmation dialog before
-  acting (and do nothing if it's cancelled), while the other five
-  shortcuts never show one.
+- **`test_destructive_shortcuts_confirm.py`** (requirement R3) — the New
+  Game, Restart and Clear Pencil Marks shortcuts ask first exactly when
+  work would be lost (and do nothing if cancelled): not on an untouched
+  or finished puzzle, yes once a digit is entered. The other five
+  shortcuts never ask.
 - **`test_digit_key_keeps_board_focus.py`** — typing a digit on the
   keyboard (right or wrong) shows the usual status message and leaves
   real keyboard focus on the board cell, instead of the iOS tap-focus
