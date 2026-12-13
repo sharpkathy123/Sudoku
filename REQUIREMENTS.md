@@ -285,6 +285,8 @@ History: item 1.
 - Every control can be reached and used by keyboard, and has a shortcut.
 - Focus is always visible and stays where the player expects.
 - Each cell and control announces its value and state correctly.
+- Every message reaches screen readers, including one that stays off the
+  screen so it doesn't replace a hint.
 - Text meets WCAG AA contrast (4.5:1, or 3:1 for large text) on every
   background it can sit on, highlights included, and every control and
   cell is at least 24 by 24 pixels (WCAG 2.2 AA). The 44-pixel size often
@@ -295,7 +297,8 @@ Met. Guard Pencil and Pencil Mode tell screen readers their real state,
 also after resuming. Each cell announces its digit or its pencil marks and
 whether it's selected, and the board is read as nine rows of nine. Each
 number tile says whether it enters a digit or a pencil mark. Soft text and
-pencil-mark colors were darkened to meet contrast.
+pencil-mark colors were darkened to meet contrast. A message that doesn't
+replace a hint on screen (see R9) is read out from a hidden live region.
 
 Tests: `test_keyboard_accessibility.py`, `test_keyboard_shortcuts.py`,
 `test_board_shortcut.py`, `test_all_buttons_tab_reachable.py`,
@@ -304,9 +307,9 @@ Tests: `test_keyboard_accessibility.py`, `test_keyboard_shortcuts.py`,
 `test_roving_tabindex_follows_click.py`,
 `test_pencil_toggle_keeps_selection_visible.py`,
 `test_screen_reader_state.py`, `test_targets_and_contrast.py`,
-`test_how_to_play.py`.
+`test_how_to_play.py`, `test_hint_stays_on_screen.py`.
 
-History: items 10 (accessibility), 18.
+History: items 10 (accessibility), 18, 23.
 
 ### R9. The screen stays clear and calm, through to the win — ✅
 
